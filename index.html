@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Cavernomía</title>
+<link rel="stylesheet" href="base/base.css">
+<link rel="stylesheet" href="base/podio.css">
+<link rel="stylesheet" href="juego/juego.css">
+<script type="importmap">{"imports":{
+  "three":"./base/vendor/three/three.module.min.js",
+  "three/addons/":"./base/vendor/three/addons/"}}</script>
+</head>
+<body class="ev-page cv-body en-portada">
+<canvas id="cvEscena" aria-label="Mundo prehistórico visto de lado"></canvas>
+
+<section class="cv-portada" id="portada">
+  <h1 class="cv-logo" aria-label="Cavernomía"><span aria-hidden="true"><i>C</i><i>A</i><i>V</i><i>E</i><i>R</i><i>N</i><i>O</i><i>M</i><i>Í</i><i>A</i></span><small>LA TRIBU QUE INVENTÓ LA ECONOMÍA</small></h1>
+  <div id="inicio"></div>
+  <button class="cv-pj" id="cvPj" type="button" aria-label="Cambiar de personaje"><img id="cvPjFoto" alt=""><span><b id="cvPjNombre"></b><small id="cvPjLema"></small></span><em>CAMBIAR ▸</em></button>
+  <button class="ev-btn azul" id="cvComo" type="button">CÓMO JUGAR</button>
+  <button class="ev-btn gris" id="cvAj" type="button">AJUSTES</button>
+</section>
+<div class="ev-overlay" id="cvAjCapa" hidden role="dialog" aria-modal="true" aria-label="Ajustes"><div class="ev-card cv-como cv-ajustes" id="cvAjCard"></div></div>
+<div class="ev-overlay" id="cvPjCapa" hidden role="dialog" aria-modal="true" aria-label="Elige tu personaje"><div class="ev-card cv-galeria">
+  <h2>ELIGE TU PERSONAJE</h2><p class="cv-nota">Todos juegan igual: escoge el que más te guste.</p>
+  <div class="cv-pjs" id="cvPjs"></div><div class="ev-row"><button class="ev-btn verde" id="cvPjListo" type="button">LISTO ▸</button></div></div></div>
+<div class="ev-overlay" id="cvComoCapa" hidden role="dialog" aria-modal="true"><div class="ev-card cv-como">
+  <h2>CÓMO JUGAR</h2>
+  <ol>
+    <li><b>Avanza hacia la derecha.</b> Salta huecos, sube repisas y lánzales lo que tengas a los enemigos. También puedes caerles encima.</li>
+    <li><b>Responde en los tótems.</b> Cada uno guarda una pregunta. Si aciertas, ganas un arma mejor y recuperas vida; con aciertos seguidos el arma golpea más fuerte. Si fallas, sigues con la piedra.</li>
+    <li><b>Vence al jefe</b> que cuida la salida de cada zona. Siempre avisa antes de atacar: míralo, esquiva y golpea.</li>
+    <li><b>Cada jefe vencido te deja un arma.</b> Equípala cuando quieras: gasta energía, que recuperas al acertar preguntas y comer fruta. A cada jefe le duele más el arma del jefe anterior.</li>
+    <li><b>Si te quedas sin vida,</b> descansas unos segundos y vuelves. Nunca pierdes preguntas ni avance.</li>
+    <li><b>En la sala con tu curso juegas en una tribu de hasta cuatro.</b> Todos se ven en la misma pantalla, cada uno desde su equipo. La puerta de cada tótem espera a que los demás respondan (40 segundos como máximo) y, si alguien está cansado, acércate: se levanta más rápido.</li>
+    <li><b>Busca la pintura de cada zona.</b> Está en alto y se alcanza con doble salto. Es opcional: no da puntos, pero guarda un ejemplo de la vida real.</li>
+    <li><b>Gana la tribu con mejor promedio de puntos.</b> Lo que más suma son los aciertos; luego, vencer enemigos y jefes, y la comida.</li>
+    <li><b>Tu nota sale solo de tus aciertos.</b> Si al final te falta alguna pregunta, la respondes ahí mismo.</li>
+  </ol>
+  <table class="cv-teclas"><tr><th></th><th>Computadora</th><th>Celular</th></tr>
+    <tr><td>Moverte</td><td data-tecla="mover">A D o flechas ← →</td><td>Botones ◀ ▶</td></tr>
+    <tr><td>Saltar (dos veces en el aire)</td><td data-tecla="salta">Espacio, W o ↑</td><td>Botón SALTAR</td></tr>
+    <tr><td>Lanzar</td><td data-tecla="ataca">X, J, Enter o clic</td><td>Botón LANZAR</td></tr>
+    <tr><td>Lanzamiento fuerte</td><td>Mantén casi un segundo y suelta</td><td>Mantén y suelta</td></tr>
+    <tr><td>Cambiar de arma</td><td data-tecla="cambia">E y Q</td><td>Toca el arma abajo en el centro</td></tr>
+    <tr><td>Lanzar hacia arriba</td><td>Mantén W o ↑ al lanzar</td><td>Mantén SALTAR al lanzar</td></tr>
+    <tr><td>Bajar de una repisa</td><td>S o ↓ con saltar</td><td>Botón BAJAR (aparece sobre la repisa)</td></tr>
+    <tr><td>Avisar a tu tribu</td><td>R, T, Y, U o botón 💬</td><td>Botón 💬</td></tr>
+    <tr><td>Responder</td><td>Clic, o teclas 1 a 4</td><td>Toca la respuesta</td></tr></table>
+  <div class="ev-row"><button class="ev-btn azul" id="cvComoCerrar" type="button">ENTENDIDO</button></div></div></div>
+
+<main id="juego" hidden>
+  <div id="cvNombres" aria-hidden="true"></div>
+  <div class="cv-yo"><img id="cvFoto" alt=""><div><div class="cv-vida" id="cvVida" role="img" aria-label="Vida"></div><p><span id="cvArma"></span></p></div></div>
+  <div class="cv-tribu" id="cvTribu" hidden></div>
+  <div class="cv-ruta" id="cvRuta"><b id="cvZona"></b><span><i id="cvAvance"></i></span></div>
+  <div class="cv-jefe" id="cvJefe" hidden><b></b><span><i></i></span><p class="cv-idea" id="cvIdea" hidden><strong></strong><em></em></p></div>
+  <div class="cv-lado"><span class="cv-dato" title="Puntos de aventura"><b id="cvPuntos">0</b> pts</span><span class="cv-dato">Preguntas <b id="cvPreg"></b></span><time id="cvReloj" class="cv-dato" hidden></time><button id="cvGestoB" type="button" aria-label="Avisar a tu tribu" aria-expanded="false" hidden>💬</button><button id="cvMudo" type="button" aria-label="Sonido"></button><button id="cvPausa" type="button" aria-label="Pausa">⏸</button></div>
+  <ol class="cv-tribus" id="cvTribus" aria-label="Puestos de las tribus" hidden></ol>
+  <div class="cv-cartel" id="cvCartel" aria-live="polite"><small></small><b></b><p></p></div>
+  <div class="cv-aviso" id="cvAviso" aria-live="polite"></div>
+  <div class="cv-guia" id="cvGuia" hidden></div>
+  <div class="cv-arsenal" id="cvArsenal" role="group" aria-label="Tus armas" hidden><div></div><span role="img"><i></i></span></div>
+  <div class="cv-gira" id="cvGira">Gira el celular para ver a toda tu tribu</div>
+  <div class="cv-tactil" id="cvTactil"><button type="button" data-k="izq" aria-label="Izquierda">◀</button><button type="button" data-k="der" aria-label="Derecha">▶</button><button type="button" data-k="bajar" id="cvBajar" aria-label="Bajar de la repisa" hidden>BAJAR</button><button type="button" data-k="ataca" aria-label="Lanzar">LANZAR</button><button type="button" data-k="salta" aria-label="Saltar">SALTAR</button></div>
+  <div class="cv-gestos" id="cvGestos" role="group" aria-label="Avisos para tu tribu" hidden></div>
+  <div class="cv-velo" id="cvVelo" aria-hidden="true"></div>
+  <div class="ev-overlay cv-capa" id="cvCapa" hidden><div class="ev-card cv-card" id="cvCard"></div></div>
+</main>
+<div id="final"></div>
+<script type="module" src="juego/juego.js"></script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   CAVERNOMÍA · flujo de la partida: portada, tótems con preguntas, tribu en vivo, jefes y cierre.
+   La nota la lleva la base (base/estudiante.js) y sale solo de los aciertos. Las reglas del mundo están en mundo.js,
+   la tribu en red.js y el dibujo en escena.js. Cansarse nunca quita preguntas; las que falten se responden al final.
+   ══════════════════════════════════════════════════════════════════════════ */
+import { crearVelocidad } from '../base/velocidad.js';
+import { iniciarEvaluacion } from '../base/estudiante.js';
+import { podioEnJuego } from '../base/podio.js';
+import { dormirOculto } from '../base/pulso.js';
+import { entrarSala, salidaComun, avisoCerrada } from '../base/sala.js';
+import { tarjetaSala, relojSala } from '../base/sala-hud.js';
+import { avisoTiempo } from '../base/candado.js';
+import { avisoPlazo } from '../base/tareas.js';
+import { LS } from '../base/config.js';
+import * as Store from '../base/store.js';
+import { sonar, alternarMudo, estaMudo, musica, volumen, ponerVolumen } from './sonido.js';
+import { oirSala, musicaSala, nivelSala } from './musica.js';
+import { letrero, FRASES } from './mercado.js';
+import { AVISOS, prefs, alCambiar, abrirAjustes, ajustesAbiertos, teclas, rotulo } from './ajustes.js';
+import { PINTURAS, tarjetaAventura } from './aventura.js';
+import { crearMundo, TIPOS_E, OBST, GESTOS, ZONAS, ARMAS, JEFES, VIDA, ENERGIA, PASO, cuantasZonas } from './mundo.js';
+import { crearRed } from './red.js';
+import { leerLugar, tribu, puestos } from './tribus.js';
+import { crearEscena } from './escena.js';
+import { PERSONAJES, personaje, CINTAS } from './figuras.js';
+
+const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const foto = p => new URL('./podio/cara-' + p + '.webp', import.meta.url).href, pon = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+const tactil = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0; document.body.classList.toggle('tactil', matchMedia('(pointer: coarse)').matches);
+
+/* ══════════ Portada ══════════ */
+let elegido = personaje(localStorage.getItem(LS + 'pj')).id;
+function elegir(id) { elegido = personaje(id).id; localStorage.setItem(LS + 'pj', elegido); const p = personaje(elegido); $('cvPjFoto').src = foto(p.id); $('cvPjNombre').textContent = p.nombre; $('cvPjLema').textContent = p.lema; [...$('cvPjs').children].forEach(b => { const s = b.dataset.id === elegido; b.classList.toggle('sel', s); b.setAttribute('aria-pressed', s); }); }
+PERSONAJES.forEach(p => { const b = el('button'), i = el('img'); b.type = 'button'; b.dataset.id = p.id; i.src = foto(p.id); i.alt = ''; b.append(i, el('b', null, p.nombre), el('small', null, p.lema)); b.addEventListener('click', () => elegir(p.id)); $('cvPjs').append(b); }); elegir(elegido);
+$('cvPj').addEventListener('click', () => { $('cvPjCapa').hidden = false; }); $('cvPjListo').addEventListener('click', () => { $('cvPjCapa').hidden = true; }); $('cvComo').addEventListener('click', () => { $('cvComoCapa').hidden = false; }); $('cvComoCerrar').addEventListener('click', () => { $('cvComoCapa').hidden = true; });
+
+/* Ajustes personales: volumen, movimiento, letra y teclas. Se guardan en este equipo, no en las notas */
+const aplicarAjustes = () => { document.body.classList.toggle('cv-grande', !!prefs.grande); if (E3) E3.movimiento = prefs.movimiento; document.querySelectorAll('[data-tecla]').forEach(td => { td.textContent = rotulo(td.dataset.tecla); }); };
+const verAjustes = () => abrirAjustes($('cvAjCapa'), $('cvAjCard'), { volumen, ponerVolumen, probar: () => sonar.come() }); $('cvAj').addEventListener('click', verAjustes);
+
+/* Mientras se elige el nombre, un cavernícola de muestra recorre el valle (solo adorno) */
+let E3 = null, m = null, portada = true, pausado = false, estabaEnPausa = false, ultimo = performance.now(), acum = 0;
+let demo = crearMundo({ N: 3, semilla: 'portada', zonas: 1 }); demo.irA(0); demo.yo.x = 4;
+const escenaLista = crearEscena($('cvEscena')).then(e => { E3 = e; aplicarAjustes(); }).catch(e => { console.warn('Escena 3D no disponible:', e.message); });
+function cuadroPortada(now) { if (!portada) return; const dt = Math.min(0.05, (now - ultimo) / 1000); ultimo = now; if (E3 && !document.hidden) { const y = demo.yo, T = now / 1000; demo.herir = () => false; if (y.x > demo.nivel.totems[0].x - 4) demo.irA(0); y.vida = VIDA; const h = demo.nivel.suelos.some(s => y.x + 1.4 > s.x0 && y.x + 1.4 < s.x1 && Math.abs(s.y - y.y) < 0.3); demo.paso(dt, { x: 0.62, salta: !h && (y.suelo || (y.vy < 0 && !y.doble)), ataca: T % 1.4 < 0.1 }); demo.ev.splice(0).forEach(e => E3.evento(e, 0)); E3.render(demo, dt, { yo: { personaje: elegido, v: 0 }, gente: new Map() }); } requestAnimationFrame(cuadroPortada); }
+requestAnimationFrame(cuadroPortada); alCambiar(aplicarAjustes); aplicarAjustes();
+
+/* ══════════ Inicio (la base) y sala ══════════ */
+const sesion = await iniciarEvaluacion({ raiz: $('inicio'),
+  reglasExtra: 'Avanza, salta y vence a los enemigos. Cada tótem guarda una pregunta: si aciertas, ganas un arma mejor y recuperas vida; si fallas, sigues con la piedra. Si te cansas, descansas unos segundos y vuelves: nunca pierdes preguntas.',
+  alAbrirDocente: () => { estabaEnPausa = pausado; pausado = true; }, alCerrarDocente: () => { pausado = estabaEnPausa; ultimo = performance.now(); } });
+if (!sesion.tarea) oirSala({ ada: sesion.examen.codigo, curso: sesion.estudiante.curso, prueba: sesion.prueba }).catch(() => {});
+const N = sesion.preguntas.length, previo = sesion.estadoGuardado, quien = personaje(previo && previo.personaje || elegido).id;
+const sala = sesion.tarea ? null : await entrarSala({ sesion, personaje: quien }), comun = !!(sala && !sala.solo);
+await Promise.race([escenaLista, new Promise(r => setTimeout(r, 15000))]);
+const respondidas = new Set(sesion.respondidas.map(a => a.pos)), dif = sesion.ajustes.rivales || 'normal', pideZ = Number(sesion.ajustes.zonas) || 0, Z = cuantasZonas(N, pideZ);
+/* En la sala todos recorren el mismo mundo; fuera de ella, cada partida trae el suyo. Al recargar se conserva */
+const llave = comun ? 'S' + sala.id : previo && previo.llave && previo.llave[0] === 'P' ? previo.llave : 'P' + Math.random().toString(36).slice(2, 10);
+let st = Object.assign({ personaje: quien, zona: 0, hechos: 0, puntos: 0, racha: 0, vencidos: 0, cansancios: 0, comidas: 0, jefes: 0, tiempoMs: 0, arma: 0, fuerza: 1, final: false, dejo: false }, previo || {});
+/* Partida de antes (o de otra sala): se conservan las respuestas y se empieza el recorrido */
+if (st.llave !== llave || st.N !== N || st.Z !== Z) Object.assign(st, { zona: 0, hechos: 0, puntos: comun ? 0 : st.puntos, arma: 0, fuerza: 1, final: false, dejo: false, llegada: 0 }); st.llave = llave; st.N = N; st.Z = Z;
+/* El arma del último jefe se estrena en la siguiente aventura individual, en este equipo. En la sala todos empiezan iguales */
+const CASA_ARMA = LS + 'arma', dueño = [sesion.estudiante.curso, sesion.estudiante.completo].join('|'), guardaArma = a => { try { localStorage.setItem(CASA_ARMA, JSON.stringify({ d: dueño, a })); } catch (e) {} };
+if (comun) st.extra = 0; else if (st.extra === undefined) { st.extra = 0; try { const v = JSON.parse(localStorage.getItem(CASA_ARMA) || '{}'); if (v.d === dueño && ARMAS[v.a] && v.a > 4) st.extra = v.a; } catch (e) {} }
+portada = false; $('portada').hidden = true; $('cvComoCapa').hidden = $('cvPjCapa').hidden = $('cvAjCapa').hidden = true; document.body.classList.remove('en-portada'); $('juego').hidden = false; $('cvFoto').src = foto(quien);
+
+const horaSala = () => (sala.hora() - sala.inicio) / 1000;
+m = crearMundo({ N, semilla: llave, zonas: pideZ, nivel: dif, zona: st.zona, hechos: st.hechos, reloj: comun ? horaSala : null });
+Object.assign(m, { puntos: st.puntos, vencidos: st.vencidos, cansancios: st.cansancios, comidas: st.comidas, pisotones: st.pisotones || 0, ayudas: st.ayudas || 0, firmes: st.firmes || 0 }); (st.pinturas || []).forEach(i => m.pinturas.add(i)); (st.vistos || []).forEach(k => m.vistos.add(k)); (st.logrosM || []).forEach(k => m.logrosM.add(k)); Object.assign(m.yo, { arma: st.arma, fuerza: st.fuerza, ener: st.ener ?? ENERGIA }); if (st.extra) m.extra.push(st.extra); if (st.esp && m.arsenal().includes(st.esp)) m.yo.esp = st.esp; if (st.final || st.dejo) m.final = true;
+/* Solo en la computadora de pruebas: ?zona=2 empieza en esa zona; lo que quedó atrás se pregunta al final */
+{ const z = +new URLSearchParams(location.search).get('zona') - 1; if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !comun && !st.zona && !st.hechos && z > 0 && z < m.niveles.length) { m.irA(z, 99); m.irA(z, m.nivel.totems.length ? m.nivel.totems[0].k : 0); } }
+let cerrada = false, terminado = false, mirando = false, enCuenta = comun && sala.salida, totem = null, vista = null, mio = null, red = null, seguir = null, botones = null, listoFinal = false, finT = 0, nota = 0;
+const gente = new Map();   /* lugar en la tribu → { nombre, personaje, v } */
+const guardar = () => { if (terminado) return; Object.assign(st, { zona: m.zona, hechos: m.hechos, puntos: m.puntos, vencidos: m.vencidos, cansancios: m.cansancios, comidas: m.comidas, pisotones: m.pisotones, ayudas: m.ayudas, firmes: m.firmes, pinturas: [...m.pinturas], logrosM: [...m.logrosM], vistos: [...m.vistos], arma: m.yo.arma, fuerza: m.yo.fuerza, esp: m.yo.esp, ener: m.yo.ener }); sesion.guardarEstado(st); };
+const vel = crearVelocidad({ sesion, st, guardar });   /* solo para el ranking, nunca para la nota */
+
+/* ══════════ Controles ══════════ */
+const tec = new Set();
+const capa = $('cvCapa'), card = $('cvCard'), abierta = () => !capa.hidden, enJuego = () => !abierta() && !pausado && !mirando && !cerrada && !terminado;
+addEventListener('keydown', e => { if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || $('juego').hidden) return;
+  if (ajustesAbiertos() || !$('cvComoCapa').hidden) { if (e.code === 'Escape') { $('cvAjCapa').hidden = $('cvComoCapa').hidden = true; } return; }
+  if (abierta()) { if (botones && /^(Digit|Numpad)[1-4]$/.test(e.code) && !e.repeat && performance.now() - nota > 350) { const b = botones[+e.code.slice(-1) - 1]; if (b && !b.disabled) { e.preventDefault(); b.click(); } } else if (seguir && e.code === 'Enter' && !e.repeat && document.activeElement !== seguir) { e.preventDefault(); seguir.click(); } return; }
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) menu(); return; } const av = AVISOS.indexOf(e.code); if (av >= 0) { if (!e.repeat && enJuego()) gesto(av); return; }   /* nunca 1 a 4: esas responden preguntas */ const k = teclas()[e.code]; if (k && enJuego()) { e.preventDefault(); if (k === 'cambia' || k === 'regresa') { if (!e.repeat) m.cambia(k === 'cambia' ? 1 : -1); } else tec.add(k); } });
+addEventListener('keyup', e => { const k = teclas()[e.code]; if (k) tec.delete(k); }); addEventListener('blur', () => tec.clear());
+$('cvEscena').addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && enJuego()) tec.add('ataca'); }); addEventListener('pointerup', e => { if (e.pointerType === 'mouse') tec.delete('ataca'); });
+$('cvTactil').querySelectorAll('button').forEach(b => { const k = b.dataset.k, si = e => { e.preventDefault(); if (enJuego()) { tec.add(k); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (x) {} } }, no = () => { tec.delete(k); b.classList.remove('on'); }; b.addEventListener('pointerdown', si); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => b.addEventListener(n, no)); b.addEventListener('contextmenu', e => e.preventDefault()); });
+addEventListener('touchstart', () => document.body.classList.add('tactil'), { once: true, passive: true });
+const mandos = () => ({ x: (tec.has('der') ? 1 : 0) - (tec.has('izq') ? 1 : 0), salta: tec.has('salta') || tec.has('sube') || tec.has('bajar'), ataca: tec.has('ataca'), arriba: tec.has('sube') || (tactil && tec.has('salta') && document.body.classList.contains('tactil')), abajo: tec.has('baja') || tec.has('bajar') });
+/* Avisos para la tribu: cuatro frases fijas */
+function gesto(i) { if (enJuego() && red && m.otros.size && m.gesto(i)) { $('cvGestos').hidden = true; $('cvGestoB').setAttribute('aria-expanded', 'false'); } }
+GESTOS.forEach((t, i) => { const b = el('button', null, t); b.type = 'button'; b.dataset.n = AVISOS[i].slice(3); b.addEventListener('click', () => { b.blur(); gesto(i); }); $('cvGestos').append(b); });
+$('cvGestoB').addEventListener('click', e => { e.currentTarget.blur(); const g = $('cvGestos'); g.hidden = !g.hidden; e.currentTarget.setAttribute('aria-expanded', String(!g.hidden)); });
+const verMudo = () => { $('cvMudo').textContent = estaMudo() ? '🔇' : '🔊'; }; verMudo(); $('cvMudo').addEventListener('click', e => { alternarMudo(); verMudo(); e.currentTarget.blur(); }); $('cvPausa').addEventListener('click', e => { e.currentTarget.blur(); menu(); });
+
+/* Menú: en la sala el mundo sigue; solo se detiene en partidas propias */
+function menu() {
+  if (!enJuego() || m.final || enCuenta) return; tec.clear(); m.yo.lee = comun; botones = null; card.textContent = ''; const f = el('div', 'cv-menu'), b = (t, c, g) => { const x = el('button', 'ev-btn ' + c, t); x.type = 'button'; x.addEventListener('click', g); f.append(x); return x; }, cierra = () => { capa.hidden = true; seguir = null; m.yo.lee = false; m.yo.inv = Math.max(m.yo.inv, 1.5); ultimo = performance.now(); };
+  card.append(el('h2', null, comun ? 'MENÚ · tu tribu sigue jugando' : 'PAUSA')); seguir = b('SEGUIR JUGANDO ▸', 'verde', cierra); b('CÓMO JUGAR', 'azul', () => { $('cvComoCapa').hidden = false; }); b('AJUSTES', 'azul', verAjustes); const faltan = N - respondidas.size;
+  if (faltan || comun) b(faltan ? 'DEJAR LA AVENTURA Y RESPONDER LO QUE FALTA (' + faltan + ')' : 'TERMINAR Y VER MI RESULTADO', 'gris', () => { capa.hidden = true; seguir = null; m.yo.lee = false; st.dejo = true; m.final = true; guardar(); }); else b('TERMINAR Y VER MI RESULTADO', 'gris', () => { capa.hidden = true; seguir = null; st.dejo = true; m.final = true; guardar(); });
+  f.append(el('p', 'cv-nota', 'Dejar la aventura no baja tu nota: sale solo de tus aciertos.')); card.append(f); capa.classList.remove('vivo'); capa.hidden = false; guardar();
+}
+
+/* ══════════ Preguntas ══════════ */
+function abrirPregunta(T) {
+  if (abierta() || terminado || cerrada || enCuenta) return; const p = sesion.preguntas.find(x => !respondidas.has(x.pos));
+  if (!p) { if (T) { st.racha++; m.listo(T, true, st.racha); avisar('Ya habías respondido todo: el tótem te da su premio.'); guardar(); } return; }
+  $('cvGestos').hidden = true; totem = T; tec.clear(); m.yo.vx = 0; m.yo.lee = true; seguir = null; card.textContent = ''; nota = performance.now(); const ops = el('div', 'cv-ops');
+  botones = p.options.map((o, i) => { const b = el('button', 'cv-op'); b.type = 'button'; b.append(el('b', null, 'ABCD'[i]), el('span', null, o)); b.addEventListener('click', () => responder(p, i)); ops.append(b); return b; });
+  card.append(vel.reloj(p.pos), el('h2', null, (T ? 'TÓTEM · ' : '') + 'PREGUNTA ' + (respondidas.size + 1) + ' DE ' + N), el('p', 'cv-q', p.q), ops); capa.classList.toggle('vivo', !!T && m.otros.size > 0); capa.hidden = false; card.scrollTop = 0;
+}
+function responder(p, i) {
+  if (cerrada || terminado || respondidas.has(p.pos)) return; const r = vel.contar(() => sesion.responder(p.pos, i)); respondidas.add(p.pos); st.racha = r.ok ? st.racha + 1 : 0; st.mejor = Math.max(st.mejor || 0, st.racha); (r.ok ? sonar.acierto : sonar.fallo)();
+  botones.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); }); const T = totem, arma = T ? ARMAS[1 + T.k % 4].nombre.toLowerCase() : '';
+  card.append(el('p', 'cv-fb' + (r.ok ? '' : ' bad'), r.ok ? '¡Correcto!' + (T ? ' Tu nueva arma: ' + arma + (st.racha > 1 ? ', con fuerza ' + Math.min(3, st.racha) + ' por tu racha.' : '.') : '') : 'No era esa. La correcta es la ' + 'ABCD'[r.correctaIdx] + '.' + (T ? ' Sigues con la piedra hasta el próximo tótem.' : ''))); if (r.explicacion) card.append(el('p', 'cv-exp', r.explicacion.replace(/\*\*/g, '')));
+  /* el premio y los puntos quedan guardados en este mismo instante; el cuerpo espera a que cierre la tarjeta */
+  if (T) { m.listo(T, r.ok, st.racha); m.yo.lee = true; } else if (r.ok && !st.dejo) m.puntos += 15 + Math.min(3, st.racha) * 2; guardar(); hud();
+  const fila = el('div', 'ev-row'); seguir = el('button', 'ev-btn verde', respondidas.size < N ? (m.final ? 'SIGUIENTE ▸' : 'SEGUIR ▸') : m.final ? 'VER MI RESULTADO ▸' : '¡A TERMINAR! ▸'); seguir.type = 'button'; seguir.addEventListener('click', cerrarPregunta); fila.append(seguir); card.append(fila); seguir.focus({ preventScroll: true }); seguir.scrollIntoView({ block: 'nearest' }); botones = null; nota = performance.now();
+}
+function cerrarPregunta() { capa.hidden = true; seguir = null; totem = null; m.yo.lee = false; m.yo.inv = Math.max(m.yo.inv, 1.6); tec.clear(); ultimo = performance.now(); if (m.final) finT = 0.35; }
+
+/* ══════════ Letreros ══════════ */
+/* La presentación de un enemigo espera a que se lea el aviso anterior; si tarda más de 7 s, ya no hace falta */
+const presentar = (t, n = 0) => { if (terminado || n > 17) return; if ($('cvAviso').classList.contains('show')) setTimeout(() => presentar(t, n + 1), 400); else avisar(t, 5200); };
+let avT = 0, caT = 0; function avisar(t, ms = 2600) { const a = $('cvAviso'); a.textContent = t; a.classList.add('show'); clearTimeout(avT); avT = setTimeout(() => a.classList.remove('show'), ms); }
+/* Arsenal: aparece con la primera arma de jefe. Un toque la equipa */
+let arsT = ''; function verArsenal() {
+  const L = m.arsenal(), y = m.yo, caja = $('cvArsenal'), [fila, bar] = caja.children; if (caja.hidden !== !L.length) caja.hidden = !L.length; if (!L.length) return; const k = [y.arma, ...L].join();
+  if (k !== arsT) { arsT = k; fila.replaceChildren(...[0, ...L].map(a => { const b = el('button'), i = el('img'), n = ARMAS[a || y.arma]; b.type = 'button'; b.dataset.a = a; i.src = new URL('./armas/' + n.id + '.webp', import.meta.url).href; i.alt = ''; b.title = n.nombre + (a ? ' · gasta ' + n.gasta : ' · sin gasto'); b.setAttribute('aria-label', b.title); b.append(i); b.addEventListener('click', () => { b.blur(); if (enJuego()) m.equipa(a); }); return b; })); }
+  for (const b of fila.children) { const a = +b.dataset.a; b.classList.toggle('sel', a === y.esp); b.setAttribute('aria-pressed', String(a === y.esp)); b.classList.toggle('no', !!a && y.ener < ARMAS[a].gasta); } bar.firstChild.style.width = y.ener / ENERGIA * 100 + '%'; bar.setAttribute('aria-label', 'Energía: ' + y.ener + ' de ' + ENERGIA); }
+function cartel(arriba, t, abajo = '', ms = 2600) { const [a, b, c] = $('cvCartel').children; a.textContent = arriba; b.textContent = t; c.textContent = abajo; c.hidden = !abajo; $('cvCartel').classList.add('show'); clearTimeout(caT); caT = setTimeout(() => $('cvCartel').classList.remove('show'), ms); }
+const vidas = Array.from({ length: VIDA }, () => { const i = el('i'); $('cvVida').append(i); return i; }), hitos = [];
+{ let x = 0; const tot = m.niveles.reduce((a, n) => a + n.largo, 0); m.largos = m.niveles.map(n => { const d = x; x += n.largo; return d; }); m.total = tot; m.niveles.forEach((n, z) => n.totems.forEach(t => { const u = el('u'); u.style.left = 100 * (m.largos[z] + t.x) / tot + '%'; $('cvRuta').querySelector('span').append(u); hitos.push([t.k, u]); })); }
+const prog = () => (m.final && !st.dejo ? 1 : Math.min(1, (m.largos[m.zona] + m.yo.x) / m.total));
+const dichas = {}; let hudT = ''; function hud() {
+  const y = m.yo, j = m.jefe, le = letrero(m), k = [le ? le.join() : '', y.brio > 0, y.vida, y.arma, y.esp, y.ener, m.arsenal().join('-'), y.fuerza, m.puntos, respondidas.size, m.zona, Math.round(prog() * 200), j ? j.hp : '', m.hechos].join(); if (k === hudT) return; hudT = k;
+  vidas.forEach((i, q) => i.style.setProperty('--v', Math.max(0, Math.min(1, y.vida - q)) * 100 + '%')); $('cvVida').classList.toggle('poca', y.vida > 0 && y.vida <= 2); $('cvVida').setAttribute('aria-label', 'Vida: ' + y.vida + ' de ' + VIDA); verArsenal(); pon($('cvArma'), ARMAS[y.mano].nombre + (y.brio > 0 ? ' · ¡fuerza extra!' : y.fuerza > 1 && !y.esp ? ' · fuerza ' + y.fuerza : '')); pon($('cvPuntos'), String(m.puntos)); pon($('cvPreg'), respondidas.size + ' / ' + N); pon($('cvZona'), 'Zona ' + (m.zona + 1) + ' de ' + m.Z + ' · ' + ZONAS[m.nivel.i].nombre); $('cvAvance').style.width = prog() * 100 + '%'; hitos.forEach(([q, u]) => u.classList.toggle('ya', q < m.hechos));
+  const J = $('cvJefe'); J.hidden = !(j && j.hp > 0); if (!J.hidden) { pon(J.firstChild, JEFES[m.nivel.i].nombre); J.querySelector('i').style.width = 100 * j.hp / j.max + '%'; const p = $('cvIdea'); p.hidden = !le; if (le) { pon(p.firstChild, le[0]); pon(p.lastChild, le[1]); if (p.dataset.c !== le[0]) { p.dataset.c = le[0]; p.classList.remove('late'); void p.offsetWidth; p.classList.add('late'); } } }
+}
+
+/* ══════════ Tribu en vivo ══════════ */
+function alCambiarSala(s) {
+  vista = s; if (!s) return; const q = s.eq ? leerLugar(s.eq[sala.yoId]) : null;
+  if (q) { mio = q; gente.clear(); for (const j of s.jugadores) { const a = leerLugar(s.eq[j.id]); if (a && a.g === q.g && j.id !== sala.yoId) gente.set(a.s, { nombre: j.nombre, personaje: personaje(j.personaje).id, v: a.v }); }
+    if (!red && !m.final && !terminado && !cerrada && !enCuenta) conectar(); }
+  const L = s.eq ? puestos(s.jugadores, s.eq) : [], ol = $('cvTribus'); ol.hidden = L.length < 2; if (!ol.hidden) { const ver = L.slice(0, 6); if (mio && !ver.some(t => t.g === mio.g)) { const t = L.find(x => x.g === mio.g); if (t) ver[5] = t; } ol.replaceChildren(...ver.map(t => { const li = el('li', mio && t.g === mio.g ? 'mia' : ''); li.style.setProperty('--c', t.color); li.append(el('span', null, t.pos + '. ' + t.nombre), el('b', null, String(t.puntos))); return li; })); }
+}
+/* El recorrido va en la dirección: solo comparten mundo quienes tienen las mismas preguntas y zonas */
+function conectar() {
+  red = crearRed({ tribu: mio.g + '-' + N + 'x' + Z + dif[0], yo: mio.s, mundo: m, oir: Store.oirArena, guardar: Store.saveArena, alEntrar: s => { const g = gente.get(s); if (g) avisar(g.nombre + ' se unió a tu tribu', 1800); }, alSalir: s => { const g = gente.get(s); if (g) avisar(g.nombre + ' se desconectó', 1800); } });
+  const n = tribu(mio.g); if (gente.size) cartel('TRIBU', n.nombre.toUpperCase(), 'Con ' + [...gente.values()].map(g => g.nombre).join(', '), 3200); }
+const NOM = new Map(); let panelT = 0, panel = '';
+function nombres() {
+  const L = [{ s: 'yo', o: m.yo, t: 'TÚ', v: mio ? mio.v : 0 }, ...[...m.otros.values()].filter(o => o.zona === m.zona).map(o => ({ s: o.s, o, t: (gente.get(o.s) || {}).nombre || 'Compañero', v: (gente.get(o.s) || {}).v || 0 }))], ya = new Set(L.map(q => q.s)); NOM.forEach((d, s) => { if (!ya.has(s)) { d.remove(); NOM.delete(s); } });
+  const solo = L.length < 2; for (const q of L) { let d = NOM.get(q.s); if (!d) { d = el('div', q.s === 'yo' ? 'yo' : ''); d.append(el('em'), el('span')); $('cvNombres').append(d); NOM.set(q.s, d); } const o = q.o, ge = o.gestoT > 0 ? GESTOS[o.gesto] : '', em = ge ? ge : q.s === 'yo' && abierta() ? '' : o.lee ? 'respondiendo…' : o.cansado > 0 ? (q.s === 'yo' ? 'descansas ' + Math.ceil(o.cansado) : '¡acércate a ayudar!') : ''; pon(d.firstChild, em); d.classList.toggle('dice', !!ge); pon(d.lastChild, q.t); d.lastChild.hidden = solo; d.lastChild.style.setProperty('--c', CINTAS[q.v]); let [x, y, u] = E3.pantalla(o.x + (o.sx || 0), o.y + 2.05); const W = innerWidth; if (q.s !== 'yo') { let n = 0; for (const p of L) { if (p === q) break; if (Math.abs(p.o.x + (p.o.sx || 0) - o.x - (o.sx || 0)) < 1.7 && Math.abs(p.o.y - o.y) < 0.9) n += p.o.lee || p.o.cansado > 0 ? 1.7 : 1; } y -= n * 24; } d.hidden = Math.abs(u) > 1.05; d.style.transform = 'translate(' + Math.round(Math.max(30, Math.min(W - 30, x))) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'; }
+  if (performance.now() - panelT > 250) { panelT = performance.now(); const c = $('cvTribu'), O = [...m.otros.values()].sort((a, b) => a.s - b.s), k = mio && O.length ? O.map(o => [o.s, Math.round(o.vida), o.lee, o.zona, o.cansado > 0, (gente.get(o.s) || {}).nombre].join()).join(';') : ''; if (k !== panel) { panel = k; c.hidden = !k; if (k) { const t = tribu(mio.g); c.style.setProperty('--c', t.color); c.replaceChildren(el('h3', null, 'Tribu ' + t.nombre), ...O.map(o => { const d = el('div'), i = el('i'); i.style.setProperty('--v', 100 * Math.max(0, o.vida) / VIDA + '%'); d.append(el('span', null, (gente.get(o.s) || {}).nombre || 'Compañero'), o.zona !== m.zona ? el('em', null, 'zona ' + (o.zona + 1)) : o.lee ? el('em', null, 'responde') : i); return d; })); } } }
+}
+
+/* ══════════ Lo que pasa en el mundo ══════════ */
+let puertaAv = 0; function sucesos() {
+  for (const e of m.ev.splice(0)) { const k = e.k, cerca = e.x === undefined || Math.abs(e.x - m.yo.x) < 16; if (E3 && cerca) E3.evento(e, k === 'golpe' ? e.arma : 0);
+    if (k === 'tira') { if (cerca) sonar.tira(e.arma, e.de === 'yo' ? 1 : 0.35); } else if (k === 'golpe') { sonar.golpe(e.jefe); if (e.fuerte && !dichas.fuerte) { dichas.fuerte = 1; avisar('¡Esa arma le duele más a este jefe!', 2600); } }
+    else if (k === 'arma') { setTimeout(() => { if (!terminado && !cerrada) presentar('¡Nueva arma! ' + ARMAS[e.arma].nombre + '. ' + ARMAS[e.arma].idea); }, 1500); if (m.zona >= m.Z - 1) guardaArma(e.arma); guardar(); } else if (k === 'equipa') { sonar.equipa(); guardar(); }
+    else if (k === 'sinener') { sonar.sinEnergia(); avisar('Sin energía para esa arma: acierta en un tótem o come fruta.', 2200); } else if (k === 'derrota') { if (cerca) sonar.derrota(); } else if (k === 'dolor') sonar.dolor(); else if (k === 'cansado') { sonar.cansado(); avisar(m.otros.size ? 'Te cansaste. Si un compañero se acerca, vuelves más rápido.' : 'Te cansaste: descansa unos segundos y vuelves.'); guardar(); } else if (k === 'levanta') { sonar.levanta(); if (e.ayuda) avisar('¡Tu tribu te levantó!'); }
+    else if (k === 'mercado') { if (e.que === 'reactiva' || e.que === 'suelta' || e.que === 'pagada') m.logrosM.add(e.que); const f = FRASES[e.que], t = Array.isArray(f) ? f[e.i] : typeof f === 'function' ? f(e.precio) : f; if (t && !(dichas[e.que + e.i] > (e.que === 'sube' ? 9 : e.que === 'idea' ? 0 : 1))) { dichas[e.que + e.i] = (dichas[e.que + e.i] || 0) + 1; avisar(t, e.que === 'idea' ? 4600 : 3200); } ({ suelta: () => sonar.energia(), sube: () => sonar.alerta(), congela: () => sonar.hielo(), reactiva: () => sonar.energia(), interes: () => sonar.sinEnergia(), pagada: () => sonar.bandera(), prestamo: () => sonar.lista(), fuerza: () => sonar.lista(), abona: () => sonar.come(), rescata: () => sonar.energia() }[e.que] || (() => {}))(); }
+    else if (k === 'come') sonar.come(); else if (k === 'carga') sonar.lista(); else if (k === 'salto') sonar.salto(); else if (k === 'doble') sonar.doble(); else if (k === 'caer') sonar.caida(); else if (k === 'chorro') sonar.chorro(); else if (k === 'bala') { if (cerca) sonar.bala(); }
+    else if (k === 'pintura') { sonar.pintura(); avisar('Pintura hallada · ' + PINTURAS[e.i], 6500); guardar(); } else if (k === 'gesto') { sonar.gesto(); const o = m.otros.get(e.s); if (o && (o.zona !== m.zona || (E3 && Math.abs(E3.pantalla(o.x, o.y)[2]) > 1))) avisar(((gente.get(e.s) || {}).nombre || 'Tu compañero') + ': ' + GESTOS[e.i], 2200); } else if (k === 'ayudaste') { avisar('¡Ayudaste a ' + ((gente.get(e.s) || {}).nombre || 'tu compañero') + ' a levantarse!', 2200); guardar(); }
+    else if (k === 'conoce') { presentar(e.obst ? OBST[e.obst] : TIPOS_E[e.tipo].idea); guardar(); } else if (k === 'tambor') sonar.rebote(); else if (k === 'llama') sonar.llama(); else if (k === 'cruje') { if (Math.abs(e.x - m.yo.x) < 9) sonar.cruje(); } else if (k === 'tapa') { if (cerca) sonar.escudo(); } else if (k === 'frio') { sonar.hielo(); }
+    else if (k === 'burbuja') { sonar.resorte(); avisar('Una burbuja te lleva con tu tribu', 1800); } else if (k === 'jefe') { sonar.rugido(); cartel('¡JEFE!', JEFES[e.i].nombre.toUpperCase(), ['Cuando corra, sáltalo. Al chocar queda mareado: ¡golpea!', 'Aléjate de donde va a caer y salta la onda del suelo.', 'Se infla como los precios: retrocede y espera a que se desinfle.', 'Mira los círculos rojos: ahí cae la nieve.', 'Esquiva las rocas y salta cuando embista.'][e.i], 3400); }
+    else if (k === 'vence') { sonar.cae(); setTimeout(() => sonar.vence(), 700); st.jefes = Math.max(st.jefes, m.zona + 1); cartel('¡VICTORIA!', JEFES[e.i].nombre.toUpperCase() + ' CAYÓ', m.zona < m.Z - 1 ? 'Camino libre hacia: ' + ZONAS[m.niveles[m.zona + 1].i].nombre : '¡Cruzaron todo el mundo!', 3600); guardar(); setTimeout(() => { if (!m.final && !cerrada && m.zona < m.Z - 1) $('cvVelo').classList.add('on'); }, 4500); }
+    else if (k === 'zona') { $('cvVelo').classList.remove('on'); tec.clear(); if (abierta() && botones && totem) { capa.hidden = true; botones = null; totem = null; vel.interrumpir(); m.yo.lee = false; } cartel('ZONA ' + (e.z + 1), ZONAS[m.niveles[e.z].i].nombre, ZONAS[m.niveles[e.z].i].idea, 3000); guardar(); }
+    else if (k === 'final') { guardar(); st.final = true; if (comun && !st.llegada) st.llegada = Math.max(1, Math.round(horaSala())); if (red) red.ultima(); finT = 2.2; guardar(); } }
+  /* puerta: qué se espera */
+  const T = m.nivel.totems.find(t => t.k < m.hechos && t.puerta > m.yo.x && t.puerta - m.yo.x < 5 && !m.puerta(t).abierta); if (T && performance.now() - puertaAv > 900) { puertaAv = performance.now(); const p = m.puerta(T); if (p.faltan) avisar('Esperando a ' + p.faltan.map(o => (gente.get(o.s) || {}).nombre || 'tu tribu').join(', ') + ' · se abre en ' + Math.ceil(p.queda) + ' s', 1200); }
+}
+/* Primeros pasos: se borra cuando el jugador ya hizo cada cosa */
+const guia = { mover: 0, saltar: 0, lanzar: 0 }; function enseñar(e, dt) { if (st.sabe) return; if (e.x) guia.mover += dt; if (e.salta) guia.saltar += dt; if (e.ataca) guia.lanzar += dt; const L = [], t = document.body.classList.contains('tactil'); if (guia.mover < 0.6) L.push([t ? '◀ ▶' : rotulo('mover', true), 'moverte']); if (guia.saltar < 0.15) L.push([t ? 'SALTAR' : rotulo('salta', true), 'saltar; otra vez en el aire, doble salto']); if (guia.lanzar < 0.1) L.push([t ? 'LANZAR' : rotulo('ataca', true), 'lanzar; mantén y suelta: más fuerte']); const g = $('cvGuia'), k = L.map(q => q[0]).join(); if (g.dataset.k !== k) { g.dataset.k = k; g.hidden = !L.length; g.replaceChildren(...L.map(([a, b]) => { const s = el('span'); s.append(el('kbd', null, a), ' ' + b); return s; })); } if (!L.length) { st.sabe = true; } }
+
+/* ══════════ Cierre ══════════ */
+function cerrarPartida(porHora) {
+  if (terminado || cerrada) return; if (respondidas.size >= N) { capa.hidden = true; finalizar(); return; }
+  vel.interrumpir(); guardar(); cerrada = true; capa.hidden = $('cvAjCapa').hidden = $('cvComoCapa').hidden = true; musica(false); tec.clear(); if (red) { red.cerrar(); red = null; }
+  if (porHora && sesion.tarea) avisoPlazo(respondidas.size, N); else if (porHora) avisoTiempo(respondidas.size, N);
+  else { avisoCerrada('Tu docente cerró la sala. Tu avance quedó guardado: respondiste ' + respondidas.size + ' de ' + N + ' preguntas. Todavía no tienes nota; si tu docente te lo indica, vuelve a entrar con tu nombre y continúas donde ibas.'); sesion.esperarNota(); }
+}
+async function finalizar() {
+  if (terminado) return; if (respondidas.size < N) { abrirPregunta(null); return; }
+  guardar(); terminado = true; $('cvAjCapa').hidden = $('cvComoCapa').hidden = true; if (red) { red.cerrar(); red = null; } const fin = sala ? sala.terminar() : null;   /* en paralelo: no demora ni condiciona la nota */
+  const res = await sesion.terminar({ metricas: { ...vel.metrica(), aventura: m.puntos, jefes: st.jefes, tiempo: Math.round(st.tiempoMs), timeMs: Math.round(st.tiempoMs) } });
+  $('juego').hidden = true; musica(false); document.body.classList.add('en-final'); const sg = Math.round(st.tiempoMs / 1000), tx = Math.floor(sg / 60) + ':' + String(sg % 60).padStart(2, '0');
+  sesion.mostrarResumen($('final'), res, { titulo: st.final ? '¡CRUZASTE TODO EL MUNDO!' : 'AVENTURA TERMINADA', subtitulo: st.jefes ? 'Venciste a ' + m.niveles.slice(0, st.jefes).map(n => JEFES[n.i].nombre).join(', ').replace(/, ([^,]*)$/, ' y $1') + '.' : 'Respondiste todas las preguntas.',
+    datos: [[m.puntos, 'Puntos de aventura'], [st.jefes + ' de ' + Z, 'Jefes vencidos'], vel.activa ? [vel.texto(), 'Tiempo de respuesta'] : [tx, 'Tiempo de aventura']], extras: [['Personaje', personaje(st.personaje).nombre], ['Puntos de aventura', m.puntos], ['Jefes vencidos', st.jefes + ' de ' + Z], ['Enemigos vencidos', m.vencidos], ['Veces que descansó', m.cansancios], ...(vel.activa ? [['Tiempo de respuesta (aciertos)', vel.texto()]] : []), ['Tiempo de aventura', tx]] });
+  $('final').append(tarjetaAventura({ armas: m.niveles.slice(0, st.jefes).map(n => ARMAS[5 + n.i]), guardada: st.jefes >= Z, m, st, Z, tribu: !!mio && (gente.size > 0 || m.ayudas > 0) }));
+  if (fin) fin.then(s => { tarjetaTribus(s); const t = tarjetaSala(s, sala); if (t) $('final').append(t); }).catch(() => {});
+}
+function tarjetaTribus(s) { if (!s || !s.eq || !mio) return; const L = puestos(s.jugadores, s.eq); if (L.length < 2) return; const t = el('div', 'ev-card'), ol = el('ol', 'cv-fin-tribus'), listo = s.estado === 'fin' || !s.jugadores.some(j => j.activo && !j.fin); t.append(el('h3', null, listo ? 'Tribus · resultado' : 'Tribus · por ahora')); L.forEach(q => { const li = el('li', q.g === mio.g ? 'mia' : ''); li.style.setProperty('--c', q.color); const a = el('span', null, q.pos + '. ' + q.nombre + ' '); a.append(el('small', null, q.gente.map(j => j.nombre).join(', '))); li.append(a, el('b', null, q.puntos + ' de promedio')); ol.append(li); }); t.append(ol); if (!listo) t.append(el('p', null, 'Todavía hay tribus jugando: los puestos pueden cambiar.')); $('final').append(t); }
+
+/* ══════════ Bucle ══════════ */
+function cuadro(now) {
+  if (terminado && $('juego').hidden) { nivelSala(0.6); }
+  const real = (now - ultimo) / 1000, dt = Math.min(real, 0.1); ultimo = now; const vivo = !pausado && !cerrada && !terminado && !enCuenta && !(mirando && !red);
+  if (vivo && !m.final) {
+    if (red) red.tic(); const leyendo = abierta(), anda = !leyendo || (comun && (red || totem)); if (anda) { if (!leyendo) st.tiempoMs += dt * 1000; acum = Math.min(acum + dt, 0.12); const e = leyendo || mirando ? {} : mandos(); while (acum >= PASO && !m.final) { acum -= PASO; m.paso(PASO, e); } if (!leyendo) { enseñar(e, dt); const T = m.toca(); if (T) abrirPregunta(T); } } else acum = 0;
+  } else acum = 0;
+  sucesos(); if (vivo && m.final && !abierta()) { finT -= dt; if (finT <= 0) { finT = 1; if (!listoFinal) { listoFinal = true; if (respondidas.size < N) avisar('Ahora responde lo que te falta: ' + (N - respondidas.size)); } finalizar(); } }
+  if (E3 && !terminado) { E3.render(m, dt, { yo: { personaje: st.personaje, v: mio ? mio.v : 0 }, gente, celebra: m.final && !st.dejo }); nombres(); { const no = !(m.yo.suelo && m.yo.sobre) || abierta(); if (no) tec.delete('bajar'); $('cvBajar').hidden = no; } $('cvGestoB').hidden = !(red && m.otros.size); if ($('cvGestoB').hidden) $('cvGestos').hidden = true; } hud(); $('cvGira').classList.toggle('show', innerHeight > innerWidth);
+  nivelSala(pausado ? 0 : abierta() ? 0.5 : 1); musica(!pausado && !cerrada && !terminado && !musicaSala(), m.zona * 2, !!m.jefe && m.jefe.hp > 0); if (!terminado) requestAnimationFrame(cuadro);
+}
+document.addEventListener('visibilitychange', () => { tec.clear(); if (!document.hidden) ultimo = performance.now(); else guardar(); }); addEventListener('pagehide', guardar); setInterval(() => { if (!terminado && !cerrada && !document.hidden) guardar(); }, 10000);
+
+/* ══════════ Arranque ══════════ */
+window.__cv = { get m() { return m; }, sesion, sala, st, respondidas, tec, get red() { return red; }, get mio() { return mio; }, get gente() { return gente; }, get terminado() { return terminado; }, get cerrada() { return cerrada; }, get E3() { return E3; }, get vista() { return vista; }, abrirPregunta };
+if (!m.final) m.ev.push({ k: 'zona', z: m.zona }); requestAnimationFrame(t => { ultimo = t; requestAnimationFrame(cuadro); }); sesion.alCerrarse(() => cerrarPartida(true));
+if (sala) { relojSala(sala, $('cvReloj')); if (st.final && !st.llegada && sala.llegadaPrevia) st.llegada = sala.llegadaPrevia; sala.alCambiar(alCambiarSala); sala.alCerrarse(() => cerrarPartida(false)); sala.mover(() => ({ lugar: m.zona, dx: 0, dy: 0, puntos: m.puntos, prog: prog(), llegada: st.llegada || 0 }), dormirOculto);
+  podioEnJuego({ sala, ada: sesion.examen.titulo || '', curso: sesion.estudiante.curso, vel, jugando: () => !terminado && !cerrada, ocupado: () => abierta(), alAbrir() { mirando = true; tec.clear(); }, alCerrar() { mirando = false; ultimo = performance.now(); } }); }
+if (enCuenta) { hud(); await salidaComun(sala, x => (x === 'ya' ? sonar.hito : sonar.energia)()); enCuenta = false; tec.clear(); ultimo = performance.now(); if (vista) alCambiarSala(vista); }
+if (previo && respondidas.size) avisar('Continúas donde ibas: ' + respondidas.size + ' de ' + N + ' preguntas.');

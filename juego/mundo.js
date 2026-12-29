@@ -1,0 +1,343 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   CAVERNOMÍA · reglas del mundo, sin pantalla ni red (se prueba con node qa/mundo-test.mjs).
+   Unidades: metros y segundos. x avanza a la derecha, y sube. Cada equipo mueve su propio cuerpo y decide el daño que
+   recibe; quien «manda» en la tribu lleva enemigos y jefes (ver red.js). La nota nunca depende de nada de este archivo.
+   ══════════════════════════════════════════════════════════════════════════ */
+import { crearMercado, BRIO_X } from './mercado.js';
+export const GRAV = 34, SALTO = 14.2, DOBLE = 12.4, VEL = 7, PASO = 1 / 60, VIDA = 6, ALTO = 1.5, MEDIO = 0.36;
+export const ESPERA_TOTEM = 40, CORREA = 17, ESPERA_JEFE = 7, RITMO = 20, DESCANSO = 5;
+
+export const ZONAS = [
+  { id: 'valle', nombre: 'Valle de la Escasez', idea: 'Todo alcanza para poco: hay que elegir.', jefe: 'Escasaurio' },
+  { id: 'selva', nombre: 'Selva del Monopolio', idea: 'Un solo dueño fija el precio.', jefe: 'Sapo Monopolio' },
+  { id: 'rio', nombre: 'Río de la Inflación', idea: 'Los precios suben como la corriente.', jefe: 'Inflapez' },
+  { id: 'hielo', nombre: 'Cueva de la Recesión', idea: 'La economía se enfría.', jefe: 'Oso Recesión' },
+  { id: 'volcan', nombre: 'Volcán de la Deuda', idea: 'Los intereses hierven bajo tus pies.', jefe: 'Cangrejo Deuda' }];
+/* cad: segundos entre lanzamientos · dano por golpe */
+export const ARMAS = [
+  { id: 'piedra', nombre: 'Piedra', v: 14, sube: 4.2, g: 22, dano: 1, cad: 0.34, vida: 1.2, r: 0.24 },
+  { id: 'bumeran', nombre: 'Hueso bumerán', v: 25, sube: 0.6, g: 0, dano: 1.2, cad: 0.4, vida: 1.15, r: 0.36, vuelve: true, pasa: true },
+  { id: 'rueda', nombre: 'Rueda de piedra', v: 11, sube: 2, g: 30, dano: 2, cad: 0.52, vida: 1.9, r: 0.42, rueda: true, pasa: true },
+  { id: 'antorcha', nombre: 'Antorcha', v: 15, sube: 5, g: 24, dano: 2, cad: 0.44, vida: 1.3, r: 0.34 },
+  { id: 'cristal', nombre: 'Cristal de cuarzo', v: 21, sube: 0.4, g: 0, dano: 1.7, cad: 0.34, vida: 0.95, r: 0.28 },
+  /* 5 + zona: las que dejan los jefes. Gastan energía, no se cargan y siguen contigo aunque falles una pregunta */
+  { id: 'colmillo', nombre: 'Colmillo único', v: 25, sube: 0.8, g: 4, dano: 5, cad: 0.62, vida: 1.1, r: 0.36, gasta: 3, idea: 'Un solo golpe enorme, pero gasta mucha energía: elige bien cuándo usarlo.' },
+  { id: 'semillas', nombre: 'Semillas de la competencia', v: 17, sube: 1.5, g: 9, dano: 1.1, cad: 0.42, vida: 0.85, r: 0.28, gasta: 2, abanico: [-3.2, 0, 3.2], idea: 'Tres a la vez, como varios vendedores en lugar de uno. Atraviesan el escudo de Don Barrera.' },
+  { id: 'burbuja', nombre: 'Burbuja de precios', v: 10, sube: 0, g: 0, dano: 1.2, cad: 0.5, vida: 1.5, r: 0.3, gasta: 2, crece: 1.6, idea: 'Crece mientras vuela, como los precios: de lejos golpea mucho más.' },
+  { id: 'escarcha', nombre: 'Escarcha', v: 16, sube: 0.3, g: 0, dano: 1.3, cad: 0.46, vida: 0.8, r: 0.45, gasta: 2, pasa: true, enfria: 3, idea: 'Enfría a los enemigos y los vuelve lentos, como una recesión frena la economía.' },
+  { id: 'brasa', nombre: 'Brasa de intereses', v: 15, sube: 5, g: 24, dano: 1, cad: 0.55, vida: 1.3, r: 0.36, gasta: 3, quema: true, idea: 'Se queda ardiendo y cada quemadura duele más, como una deuda sin pagar.' }];
+export const ENERGIA = 12, DEBIL_X = 1.5;
+export const GESTOS = ['¡Ayuda!', '¡Vamos!', '¡Espérenme!', '¡Bien hecho!'];
+export const FUERZA = [1, 1, 1.35, 1.75];   /* según la racha: nivel 1, 2 y 3 */
+export const TIPOS_E = {
+  acaparador: { nombre: 'Acaparador', hp: 2, w: 0.5, h: 1.6, v: 1.9, puntos: 2 },
+  preciosaurio: { nombre: 'Preciosaurio', hp: 1, w: 0.55, h: 1.1, v: 5.2, puntos: 2 },
+  especulo: { nombre: 'Especulodáctilo', hp: 1, w: 0.7, h: 0.7, v: 3.2, puntos: 3, vuela: true },
+  rodador: { nombre: 'Rodaimpuesto', hp: 3, w: 0.55, h: 1.05, v: 3.8, puntos: 3 },
+  /* Uno propio por zona: se vence entendiendo su concepto */
+  ladron: { nombre: 'Robafruta', hp: 1, w: 0.45, h: 1.15, v: 4.7, puntos: 2, idea: 'Robafruta se lleva la única fruta. ¡Alcánzalo antes de que se la coma!' },
+  barrera: { nombre: 'Don Barrera', hp: 3, w: 0.55, h: 1.5, v: 1.3, puntos: 3, idea: 'Don Barrera cierra la entrada, como un monopolio. Pasa por encima, golpea al bajar el escudo o usa el lanzamiento fuerte.' },
+  globo: { nombre: 'Globoprecio', hp: 1, w: 0.45, h: 0.95, v: 2.2, puntos: 3, idea: 'Globoprecio crece mientras lo dejas, como los precios. ¡Atácalo pronto!' },
+  freno: { nombre: 'Pingüifreno', hp: 2, w: 0.45, h: 1.3, v: 1.8, puntos: 3, idea: 'Pingüifreno enfría la economía: su soplo te vuelve lento. La antorcha le hace el doble.' },
+  interes: { nombre: 'Interés', hp: 3, w: 0.45, h: 1.05, v: 3, puntos: 3, idea: 'La deuda sin pagar genera intereses: véncela pronto o se multiplica.' },
+  mora: { nombre: 'Interesito', hp: 1, w: 0.3, h: 0.7, v: 3.6, puntos: 1 } };
+/* El globo crece: nivel 0 a 3 */
+export const GLOBO = [1, 1.35, 1.7, 2.1], CRECE = 2.6, COME = 9, MORA = 4.5, SOPLO = 3.6;
+/* ══════════ Obstáculo propio de cada zona ══════════  Todos avisan antes, siguen el reloj común de la tribu (nada viaja por la red) y quitan una sola vida.
+   La primera vez salen fáciles y sin enemigos; después vuelven con una vuelta más. */
+export const OBST = {
+  tambor: 'Salta sobre el tambor: te lanza hacia la fruta. El camino de abajo es más corto: tú eliges.',
+  colgado: 'El tronco se mece siempre igual. Espera a que se aleje y pasa.',
+  marea: 'La marea sube y baja las balsas. Salta cuando estén a tu altura.',
+  hielo: 'El hielo cruje antes de romperse. Písalo y sigue: luego se vuelve a formar.',
+  fuego: 'Cada llama sale más alta que la anterior, como una deuda con intereses. Pasa cuando se apague.' };
+export const CRUJE = 0.8, VUELVE = 3.4, LARGO_T = 5.4;
+export const colgadoEn = (p, t) => { const a = 0.74 * Math.sin(1.55 * t + p.f); return { a, x: p.x + LARGO_T * Math.sin(a), y: p.y + 7 - LARGO_T * Math.cos(a) }; };
+/* Llama: 0,9 s de aviso, 0,9 s encendida y descanso. Tres alturas y vuelve a empezar */
+export const LLAMAS = [1.1, 1.8, 2.6];
+export const fuegoEn = (q, t) => { const u = (((t + q.t) % 11.4) + 11.4) % 11.4, k = Math.floor(u / 3.8), c = u - k * 3.8; return { alto: LLAMAS[k], k, ...(c < 0.9 ? { avisa: c / 0.9 } : c < 1.8 ? { arde: (c - 0.9) / 0.9 } : {}) }; };
+/* Placa de hielo: null = entera · 0 a 1 = crujiendo · 2 = rota */
+export const hieloEn = (p, t) => { if (p.toca == null) return null; const d = t - p.toca; if (d < 0 || d > VUELVE) { p.toca = null; return null; } return d < CRUJE ? d / CRUJE : 2; };
+export const repisaY = (p, t) => p.sube ? p.y + p.sube * Math.sin(p.vel * t + p.f) : p.y;
+export const cajaE = e => { const E = TIPOS_E[e.tipo], g = e.tipo === 'globo' ? GLOBO[e.n || 0] : 1; return { w: E.w * g, h: E.h * g }; };
+export const JEFES = [
+  { nombre: 'Escasaurio', hp: 24, w: 2.1, h: 3.8, v: 2.6, hace: ['embiste', 'lanza', 'anda'], bala: 'hueso' },
+  { nombre: 'Sapo Monopolio', hp: 28, w: 2.2, h: 3, v: 2, hace: ['salta', 'lanza', 'salta'], bala: 'moneda' },
+  { nombre: 'Inflapez', hp: 30, w: 1.6, h: 3.2, v: 2.4, hace: ['crece', 'lanza', 'anda'], bala: 'espina', flota: true },
+  { nombre: 'Oso Recesión', hp: 34, w: 2, h: 4, v: 2.8, hace: ['embiste', 'lluvia', 'salta'], bala: 'nieve' },
+  { nombre: 'Cangrejo Deuda', hp: 40, w: 2.6, h: 2.8, v: 3, hace: ['lluvia', 'embiste', 'lanza', 'salta'], bala: 'fuego' }];
+export const DUDA = 0.95, NIVELES = { suave: 0.8, normal: 1, dificil: 1.22 };
+
+export function azarDe(txt) { let h = 2166136261; for (const c of String(txt)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export const cuantasZonas = (N, pide = 0) => Math.max(1, Math.min(5, N, Number(pide) || (N < 6 ? 3 : N < 10 ? 4 : 5)));
+/* Cuántos tótems hay en cada zona: uno por pregunta, repartidos parejo */
+export const reparto = (N, Z) => Array.from({ length: Z }, (_, i) => Math.floor(N / Z) + (i < N % Z ? 1 : 0));
+
+/* ══════════ Enemigos ══════════  Cantidad por zona para un jugador en unos 122 m de camino; cada compañero suma 2 (mas: 1, 2 o 3 = solo salen si hay
+   al menos esos compañeros). Van en grupos de papeles distintos, con descanso antes de cada tótem. TOPE_E: máximo a la vez cerca de la tribu, según cuántos son */
+export const CANTIDAD = [8, 9, 10, 11, 12], POR_AMIGO = 2, VIDA_AMIGO = 0.15, TOPE_E = [4, 5, 6, 6];
+const SEPARA = [0, 7, 3.2, 2.3, 2.2];   /* metros entre los de un grupo: al principio llegan casi de uno en uno */
+const Lz = 'acaparador', Co = 'preciosaurio', Vo = 'especulo', Ro = 'rodador', La = 'ladron', Ba = 'barrera', Gl = 'globo', Fr = 'freno', In = 'interes';
+const GRUPOS = [[[Co], [La], [Lz]], [[Vo, Ba], [Co, Vo], [Vo, Lz]], [[Ro, Lz], [Co, Vo], [Gl, Co]], [[Fr, Co, Vo], [Ro, Lz, Vo], [Fr, Ro]], [[In, Lz, Vo], [Co, Ro, Vo], [In, Vo]]];
+function poblar(i, S, T, arena, E, calma, peligros) {
+  const tramos = T.map((t, k) => ({ a: k ? T[k - 1].puerta + 4 : 11, b: t.x - 7 })).filter(q => q.b - q.a > 3), util = tramos.reduce((n, q) => n + q.b - q.a, 0); if (!util) return;
+  const f = arena.x0 / 122, punto = u => { let d = u * util; for (const q of tramos) { if (d <= q.b - q.a) return [q.a + d, q]; d -= q.b - q.a; } const q = tramos.at(-1); return [q.b, q]; };
+  /* busca suelo firme cerca, sin salir del tramo ni ponerse encima de otro */
+  const huecos = S.slice(1).map((o, k) => ({ x: (S[k].x1 + o.x0) / 2, w: o.x0 - S[k].x1, y: Math.max(S[k].y, o.y) })).filter(h => h.w > 1.5 && !(h.x > calma[0] && h.x < calma[1]));
+  const pone = (tipo, x, q, mas) => { if (tipo === Vo && i) { const h = huecos.filter(h => h.x > q.a && h.x < q.b && Math.abs(h.x - x) < 11 && !E.some(e => e.tipo === Vo && Math.abs(e.x - h.x) < 3)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0]; if (h) { E.push({ tipo, x: +(h.x + 1.5).toFixed(2), y: h.y + 4, mas }); return true; } }   /* el volador acecha sobre los huecos: ahí es donde exige */
+    for (let k = 0; k < 40; k++) { const p = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.6; if (p < q.a || p > q.b + 1 || (p > calma[0] && p < calma[1]) || peligros.some(z => Math.abs(z - p) < 1.8) || E.some(e => e.tipo !== Vo && tipo !== Vo && Math.abs(e.x - p) < 1.1)) continue; const s = S.find(o => p > o.x0 + 1.2 && p < o.x1 - 1.2); if (!s) continue; E.push({ tipo, x: +p.toFixed(2), y: s.y + (tipo === Vo ? 3.6 : 0), mas }); return true; } return false; };
+  const coloca = (tipo, x, q, mas) => pone(tipo, x, q, mas) || tramos.some(o => o !== q && pone(tipo, (o.a + o.b) / 2, o, mas));
+  const total = Math.max(3, Math.round(CANTIDAD[i] * f)), L = []; for (let n = 0, g = 0; n < total; g++) { const G = GRUPOS[i][g % GRUPOS[i].length].slice(0, total - n); L.push(G); n += G.length; }
+  L.forEach((G, g) => { const [x, q] = punto((g + 0.5) / L.length); G.forEach((tipo, k) => coloca(tipo, x + (k - (G.length - 1) / 2) * SEPARA[i], q, 0)); });
+  const par = Math.max(1, Math.round(POR_AMIGO * f)); for (let c = 1; c <= 3; c++) for (let k = 0; k < par; k++) { const [x, q] = punto(((c - 1 + k * 3 + 0.9) / (par * 3)) % 1), G = GRUPOS[i][(k + c) % GRUPOS[i].length]; coloca(G[(c + k) % G.length], x + 1.2, q, c); }
+}
+/* ══════════ Niveles: iguales para toda la tribu (misma semilla) ══════════ */
+export function crearNivel(i, totems, desde, semilla) {
+  const r = azarDe(semilla + '|' + i), S = [], R = [], T = [], E = [], F = [], G = [], C = [], O = []; let x = -4, y = 0;
+  const suelo = w => { const u = S.at(-1); if (u && u.y === y && Math.abs(u.x1 - x) < 1e-6) u.x1 = x + w; else S.push({ x0: x, x1: x + w, y }); x += w; }, hueco = w => { x += w; };
+  const repisa = (a, b, h, mas = {}) => { R.push({ x0: a, x1: b, y: h, ...mas }); return h; }, fruta = (a, b) => F.push({ x: a, y: b, t: Math.floor(r() * 5) });
+  const tramos = {
+    llano() { const a = x; suelo(13); fruta(a + 4, y + 1.1); fruta(a + 9.5, y + 2.9); },
+    hueco() { suelo(4.5); const a = x; hueco(2.6 + r() * 0.8); fruta(a + 1.4, y + 2.6); suelo(7); },
+    gradas() { suelo(3); const y0 = y; y += 1.4; suelo(4); y += 1.4; suelo(5); fruta(x - 2.5, y + 1.1); y = y0; suelo(5); },
+    repisas() { const a = x; suelo(15); repisa(a + 2.5, a + 6, y + 2.5); repisa(a + 7, a + 10.5, y + 4.7); fruta(a + 8, y + 5.7); fruta(a + 9.6, y + 5.7); fruta(a + 4.2, y + 3.5); },
+    puente() { suelo(3.5); const a = x, w = 9.5; hueco(w); if (r() < 0.5 || i === 0) { repisa(a + 1.3, a + 3.7, y + 0.5); repisa(a + 5.8, a + 8.2, y + 0.9); fruta(a + 7, y + 2); } else { repisa(a + 2.9, a + 6.6, y + 0.4, { amp: 2, vel: 1.1 }); fruta(a + 4.7, y + 2.6); } suelo(4.5); },
+    chorro() { suelo(5); G.push({ x: x - 1.6, y }); const y0 = y; y += 4.2; suelo(8); fruta(x - 5, y + 1.1); fruta(x - 6.5, y + 1.1); y = y0 + 2.6; suelo(3); y = y0; suelo(3); },
+    caidas() { const a = x; suelo(14); for (let k = 0; k < 3; k++) C.push({ x: a + 3.5 + k * 3.4, y, t: k * 0.9 }); fruta(a + 6.9, y + 1.1); fruta(a + 10.3, y + 1.1); },
+    /* los propios de cada zona: n = 0 es la primera vez */
+    tambor(n) { const a = x; if (!n) { suelo(16); O.push({ que: 'tambor', x: a + 4.5, y }); repisa(a + 6.2, a + 11.4, y + 5.3); [7, 8.4, 9.8].forEach(d => fruta(a + d, y + 6.3)); fruta(a + 4.5, y + 3.8); } else { suelo(5.5); O.push({ que: 'tambor', x: x - 1.5, y }); hueco(5); [0.8, 2.4, 4].forEach((d, k) => fruta(a + 5.5 + d, y + 4.6 + (k === 1 ? 0.7 : 0))); suelo(6); O.push({ que: 'tambor', x: x - 3, y }); repisa(x - 1.4, x + 2.6, y + 5.3); fruta(x + 0.6, y + 6.3); suelo(4); } },
+    colgado(n) { const a = x, s = +(r() * 6).toFixed(2); suelo(n ? 21 : 14); O.push({ que: 'colgado', x: a + 7, y, f: s }); fruta(a + 7, y + 1.1); if (n) { O.push({ que: 'colgado', x: a + 14.6, y, f: s + 2.1 }); fruta(a + 10.8, y + 1.1); } },
+    marea(n) { suelo(4); const a = x, s = +(r() * 6).toFixed(2), B = (d, h, k) => repisa(a + d, a + d + 2.8, y + h, { sube: n ? 1.15 : 0.7, vel: 1.25, f: s + k * 1.7 }); if (!n) { hueco(8.6); B(1, 0.3, 0); B(4.9, 0.3, 1); fruta(a + 6.3, y + 2.6); } else { hueco(12.4); B(1, 0.4, 0); B(4.8, 0.7, 1); B(8.6, 0.4, 2); fruta(a + 6.2, y + 3.4); fruta(a + 10, y + 3); } suelo(4.5); },
+    hielo(n) { suelo(4); const a = x, H = n ? [0.2, 1.1, 1.9, 0.8] : [0.1, 0.1]; hueco(H.length * 2.9 + 0.8); H.forEach((h, k) => { repisa(a + 0.8 + k * 2.9, a + 2.9 + k * 2.9, y + h, { hielo: true, toca: null }); if (k) fruta(a + 1.85 + k * 2.9, y + h + 1.1); }); suelo(4.5); },
+    fuego(n) { const a = x, s = +(r() * 11).toFixed(2); suelo(n ? 17 : 13); (n ? [4, 8.5, 13] : [6.5]).forEach((d, k) => O.push({ que: 'fuego', x: a + d, y, t: s - k * 1.3 })); if (n) { fruta(a + 6.2, y + 1.1); fruta(a + 10.7, y + 1.1); } else fruta(a + 9, y + 1.1); } };
+  const PROPIA = ['tambor', 'colgado', 'marea', 'hielo', 'fuego'][i];
+  const MENU = [['llano', 'gradas', 'hueco', 'repisas', 'puente'], ['repisas', 'puente', 'gradas', 'llano', 'puente'], ['chorro', 'puente', 'hueco', 'repisas', 'chorro'], ['caidas', 'gradas', 'puente', 'repisas', 'caidas'], ['puente', 'caidas', 'chorro', 'hueco', 'gradas']][i].concat(i === 1 ? [] : PROPIA);
+  suelo(10); let ultimo = '';
+  const largo = totems <= 1 ? 4 : totems === 2 ? 3 : 2;   /* tramos antes de cada tótem: con pocas preguntas, más recorrido entre ellas */
+  let veces = 0, calma = [0, 0];
+  for (let k = 0; k < totems; k++) {
+    for (let q = 0; q < largo; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo); if (!k && !q) n = PROPIA; else if (k === totems - 1 && q === largo - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
+    y = 0; const a = x; suelo(9); T.push({ k: desde + k, x: a + 3.5, y, puerta: a + 7 });
+  }
+  suelo(3); const arena = { x0: x, x1: x + 25, y }; suelo(25); repisa(arena.x0 + 4.2, arena.x0 + 8.2, y + 3); repisa(arena.x1 - 8.2, arena.x1 - 4.2, y + 3);
+  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]));
+  /* Pintura rupestre: una por zona, opcional y en alto (pide doble salto). Usa su propio azar para no alterar el resto del nivel */
+  const rp = azarDe(semilla + '|pintura|' + i), lejos = p => p > 14 && p < arena.x0 - 6 && !T.some(t => p > t.x - 4 && p < t.puerta + 3) && !C.some(c => Math.abs(c.x - p) < 1.6) && !O.some(o => Math.abs(o.x - p) < (o.que === 'colgado' ? 5 : 2));
+  const sitios = [...R.filter(p => !p.amp && !p.sube && !p.hielo && p.y <= 2.6).map(p => ({ x: (p.x0 + p.x1) / 2, y: p.y })), ...S.filter(s => s.y <= 1.5 && s.x1 - s.x0 > 4).map(s => ({ x: (s.x0 + s.x1) / 2, y: s.y }))].filter(q => lejos(q.x)), q0 = sitios.length ? sitios[Math.floor(rp() * sitios.length)] : { x: arena.x0 - 3, y: 0 };
+  const pintura = { x: +q0.x.toFixed(2), y: +(q0.y + 5.3).toFixed(2), base: q0.y };
+  E.sort((a, b) => a.x - b.x).forEach((e, n) => { e.id = n; }); F.forEach((f, n) => { f.id = n; });
+  return { i, suelos: S, repisas: R, totems: T, malos: E, frutas: F, chorros: G, caidas: C, obst: O, calma, pintura, arena, inicio: { x: 1, y: 0 }, largo: x };
+}
+export const crearNiveles = (N, pide, semilla) => { const Z = cuantasZonas(N, pide); let d = 0; return reparto(N, Z).map((t, i) => { const n = crearNivel(Z === 1 ? 0 : Z < 5 ? [0, 1, 2, 4][Z === 3 && i === 2 ? 3 : i] : i, t, d, semilla); d += t; return n; }); };
+export const repisaEn = (p, t) => { const d = p.amp ? p.amp * Math.sin(p.vel * t) : 0; return [p.x0 + d, p.x1 + d]; };
+/* Chorro: 1,3 s arriba de cada 3,2 · Caída: avisa 0,8 s, cae 0,45 y descansa */
+export const chorroOn = (g, t) => (t + g.x * 0.37) % 3.2 < 1.3;
+export const caidaEn = (c, t) => { const q = (t + c.t) % 3.4; return q < 0.8 ? { avisa: q / 0.8 } : q < 1.25 ? { cae: (q - 0.8) / 0.45 } : {}; };
+/* Dónde caen las rocas de la lluvia de un jefe */
+export const lluvia = (j, a) => { const r = azarDe('ll' + j.s); return Array.from({ length: 6 }, (_, i) => ({ x: a.x0 + 1.5 + (a.x1 - a.x0 - 3) * (i + 0.15 + r() * 0.7) / 6, t: DUDA + (i % 3) * 0.32 })); };
+
+/* ══════════ Mundo ══════════ */
+export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona = 0, hechos = 0, reloj = null }) {
+  const niveles = crearNiveles(N, zonas, semilla), dif = NIVELES[nivel] || 1;
+  const m = {
+    N, niveles, zona: 0, t: 0, modo: 'solo', ev: [], diario: [], acciones: [], nEv: 1, nAc: 1, otros: new Map(), hechos, malos: [], salidos: 0, jefe: null, tiros: [], balas: [], frutas: [], lluviaFrutas: [], puesto: [], merc: null, final: false, venceT: 0, puertaT: {}, idTiro: 1,
+    puntos: 0, golpes: 0, vencidos: 0, cansancios: 0, comidas: 0, pisotones: 0, ayudas: 0, firmes: 0, logrosM: new Set(), pinturas: new Set(), vistos: new Set(), cansZ: 0, nGesto: Math.floor(Math.random() * 9e5),
+    yo: { x: 1, y: 0, vx: 0, vy: 0, dir: 1, suelo: true, doble: false, coyote: 0, buffer: 0, vida: VIDA, inv: 1, cansado: 0, arma: 0, fuerza: 1, espera: 0, carga: 0, atq: 0, lee: false, burbuja: 0, atras: 0, bajaT: 0, seguro: { x: 1, y: 0 }, giro: 0, esp: 0, ener: ENERGIA, get mano() { return this.esp || this.arma; } }, extra: [],
+    get nivel() { return niveles[m.zona]; }, get Z() { return niveles.length; }
+  };
+  const yo = m.yo, ve = (k, o = {}) => m.ev.push({ k, ...o }), dice = (k, o) => { m.diario.push({ n: m.nEv++, t: m.t, k, ...o }); }, hago = (k, o) => { m.acciones.push({ n: m.nAc++, t: m.t, k, ...o }); };
+  const gente = () => [...m.otros.values()].filter(o => o.zona === m.zona), corren = () => gente().filter(o => !o.lee), cuantos = () => 1 + m.otros.size;
+  m.gente = gente; const mercado = crearMercado(m, { ve, vida: VIDA });
+
+  /* Arsenal: las armas de los jefes ya vencidos (se deduce de la zona: sirve igual al recargar o al entrar tarde) */
+  m.arsenal = () => [...new Set([...niveles.slice(0, m.zona + (m.venceT ? 1 : 0)).map(n => 5 + n.i), ...m.extra])];
+  m.equipa = a => { if (a && !m.arsenal().includes(a)) return false; if (a && yo.ener < ARMAS[a].gasta) { ve('sinener', { arma: a }); return false; } if (yo.esp === a) return false; yo.esp = a; yo.carga = 0; yo.lista = false; ve('equipa', { arma: yo.mano }); return true; };
+  m.cambia = d => { const L = [0, ...m.arsenal().filter(a => yo.ener >= ARMAS[a].gasta)]; if (L.length < 2) { if (m.arsenal().length) ve('sinener', {}); return false; } return m.equipa(L[(Math.max(0, L.indexOf(yo.esp)) + d + L.length) % L.length]); };
+  m.debil = () => 5 + (m.zona ? niveles[m.zona - 1].i : 4);   /* a cada jefe le duele más el arma del anterior; al primero, la del último */
+  const energia = n => { yo.ener = Math.min(ENERGIA, yo.ener + n); };
+
+  m.irA = (z, h = m.hechos) => { m.zona = Math.max(0, Math.min(niveles.length - 1, z)); m.hechos = h; m.malos = []; m.salidos = 0; m.jefe = null; m.tiros = []; m.balas = []; m.venceT = 0; m.puertaT = {}; m.lluviaFrutas = []; m.puesto = []; m.merc = null; m.cansZ = 0; yo.brio = 0; m.frutas = m.nivel.frutas.map(f => ({ ...f }));
+    Object.assign(yo, { x: m.nivel.inicio.x, y: 0, vx: 0, vy: 0, suelo: true, dir: 1, inv: 1.5, atras: 0, burbuja: 0, cansado: 0, seguro: { x: 1, y: 0 } }); yo.vida = Math.max(yo.vida, VIDA);
+    /* quien vuelve a entrar aparece en su último tótem */
+    const T = m.nivel.totems.filter(t => t.k < h).at(-1); if (T) { yo.x = T.x; yo.seguro = { x: T.x, y: 0 }; m.salidos = m.nivel.malos.filter(e => e.x < T.x + 3).length; } ve('zona', { z: m.zona }); };
+
+  /* ── Suelo ── */
+  const sueloEn = x => { for (const s of m.nivel.suelos) if (x >= s.x0 && x <= s.x1) return s.y; return -99; };
+  m.sueloEn = sueloEn;
+  function mover(o, dt, w) {   /* choca con escalones y aterriza en suelos y repisas */
+    const x0 = o.x; o.x += o.vx * dt; const borde = o.x + Math.sign(o.vx) * w, alt = sueloEn(borde); if (o.vx && alt > o.y + 0.3) { o.x = x0; o.pared = true; if (o === yo && !o.suelo && alt - o.y < 1 && o.vy < 6) o.vy = Math.sqrt(2 * GRAV * (alt - o.y + 0.25)); /* se agarra del borde */ } else o.pared = false;
+    const y0 = o.y, pisaba = o.suelo; o.vy = Math.max(-26, o.vy - GRAV * dt); o.y += o.vy * dt; o.suelo = false; let piso = Math.max(sueloEn(o.x - w * 0.6), sueloEn(o.x + w * 0.6)); if (piso > y0 + 0.31) piso = sueloEn(o.x);
+    if (o.vy <= 0) { if (o.y <= piso && y0 >= piso - 0.31) { o.y = piso; o.vy = 0; o.suelo = true; o.sobre = null; }
+      else if (!(o.bajaT > 0)) for (const p of m.nivel.repisas) { if (p.hielo && hieloEn(p, m.t) === 2) continue; const [a, b] = repisaEn(p, m.t), py = repisaY(p, m.t); if (o.x > a - w * 0.6 && o.x < b + w * 0.6 && ((y0 >= py - (p.sube ? 0.12 : 0.05) && o.y <= py) || (p.sube && pisaba && o.sobre === p && Math.abs(y0 - py) < 0.4))) { o.y = py; o.vy = 0; o.suelo = true; o.sobre = p; break; } } }
+  }
+
+  /* ── Daño propio ── */
+  m.herir = (n = 1, dx = 0) => { if (yo.inv > 0 || yo.cansado || yo.lee || yo.burbuja || m.final || m.venceT) return false; yo.vida -= n; yo.inv = 1.4; yo.vy = 7; { /* el golpe nunca te lanza a un hueco: si detrás no hay suelo, el empujón se anula, y siempre recuperas el doble salto */ const cae = d => d && [0.8, 1.6, 2.4].some(k => sueloEn(yo.x + d * k) < -50); if (cae(dx)) dx = 0; yo.doble = false; } yo.vx = dx * 6; yo.golpeT = 0.22; yo.carga = 0; ve('dolor', { x: yo.x, y: yo.y + 0.8 });
+    if (yo.vida <= 0) { yo.vida = 0; yo.cansado = DESCANSO; m.cansancios++; m.cansZ++; ve('cansado', { x: yo.x, y: yo.y }); } return true; };
+  function caer() { ve('caer', { x: yo.x, y: yo.y }); yo.x = yo.seguro.x; yo.y = yo.seguro.y; yo.vx = yo.vy = 0; yo.suelo = true; yo.inv = 0; m.herir(1); yo.vy = 0; yo.inv = 2; }
+
+  /* ── Tótems: uno por pregunta. La puerta espera a la tribu, con un máximo ── */
+  m.toca = () => { if (yo.lee || yo.cansado || yo.burbuja || !yo.suelo || m.final || m.venceT) return null; return m.nivel.totems.find(t => t.k >= m.hechos && yo.x >= t.x - 0.9) || null; };
+  m.listo = (T, ok, racha) => { yo.lee = false; m.hechos = Math.max(m.hechos, T.k + 1); yo.inv = 2; if (ok) { yo.arma = 1 + T.k % 4; yo.fuerza = Math.min(3, racha); yo.vida = Math.min(VIDA, yo.vida + 2); energia(6); m.puntos += 15 + Math.min(3, racha) * 2; ve('premio', { x: yo.x, y: yo.y, arma: yo.arma }); } else { yo.arma = 0; yo.fuerza = 1; ve('sinpremio', { x: yo.x, y: yo.y }); } };
+  m.puerta = T => { if (m.hechos <= T.k) return { abierta: false }; const faltan = gente().filter(o => o.hechos === T.k); if (!faltan.length) return { abierta: true }; const q = (m.puertaT[T.k] = m.puertaT[T.k] || { t: ESPERA_TOTEM, f: 0 }); return { abierta: q.t <= 0, faltan, queda: q.t }; };
+  const cierra = () => m.nivel.totems.find(T => !m.puerta(T).abierta) || null;
+
+  /* ── Lanzar ── */
+  m.lanzar = (de, a) => { const A = ARMAS[a.arma] || ARMAS[0], arriba = a.up ? 1 : 0, g = a.carga ? 1.6 : 1;
+    for (const ab of A.abanico || [0]) m.tiros.push({ id: m.idTiro++, de, mio: de === 'yo', A, arma: a.arma, x: a.x, y: a.y, vx: arriba ? a.dir * A.v * 0.28 : a.dir * A.v, vy: (arriba ? A.v * 0.95 : A.sube) + ab, dir: a.dir, t: 0, r: A.r * g, carga: a.carga, dano: +(A.dano * FUERZA[a.fuerza] * (a.carga ? 2.3 : 1)).toFixed(1), fuerza: a.fuerza, ya: new Set() }); ve('tira', { x: a.x, y: a.y, dir: a.dir, arma: a.arma, carga: a.carga, de }); };
+  function atacar(up, carga) { if (yo.esp && yo.ener < ARMAS[yo.esp].gasta) { yo.esp = 0; ve('sinener', {}); } if (yo.esp) { yo.ener -= ARMAS[yo.esp].gasta; carga = false; } const a = { arma: yo.mano, fuerza: yo.esp ? 1 : yo.fuerza, x: +(yo.x + yo.dir * 0.5).toFixed(2), y: +(yo.y + 1).toFixed(2), dir: yo.dir, up: up ? 1 : 0, carga: carga ? 1 : 0 }; yo.espera = ARMAS[a.arma].cad * (carga ? 1.5 : 1); yo.atq = 0.24; m.lanzar('yo', a); hago('t', { a }); }
+
+  /* ── Golpes a enemigos: los detecta quien lanzó; los aplica quien manda ── */
+  const cajaJefe = j => { const J = JEFES[m.nivel.i], g = j.g || 1; return j.acc === 'embiste' && j.t > DUDA ? { w: J.w, h: Math.min(J.h, 2.6), y: j.y } : { w: J.w * g, h: J.h * g, y: j.y - (J.flota ? J.h * (g - 1) / 2 : 0) }; };
+  m.cajaJefe = cajaJefe;
+  const golpear = (id, dano0, x, y, arma = 0) => { const fuerte = id === 'j' && arma === m.debil(), dano = Math.min(9, +(dano0 * (yo.brio > 0 ? BRIO_X : 1) * (fuerte ? DEBIL_X : 1)).toFixed(1)); m.golpes++; ve('golpe', { x, y, dano, jefe: id === 'j', arma, fuerte }); if (m.modo === 'sigue') hago('g', { id, dano, arma }); else m.aplicarGolpe(id, dano, 'yo', arma); };
+  m.aplicarGolpe = (id, dano, quien, arma = 0) => { const A = ARMAS[arma] || ARMAS[0];
+    if (id === 'j') { const j = m.jefe; if (!j || j.acc === 'entra' || j.acc === 'cae' || !(j.hp > 0)) return; if (j.hp / j.max < 1 - (j.vt ?? 99) / RITMO) dano *= arma && arma === m.debil() ? 0.8 : 0.25; if (arma && arma === m.debil() && !(j.aguanta > m.t) && ['quieto', 'anda', 'lanza', 'lluvia'].includes(j.acc)) { j.aguanta = m.t + 5; j.acc = 'choca'; j.t = 0; j.s++; j.ya = 0; }   /* el arma que le duele lo marea, como mucho cada 5 s */ if (A.quema) j.quema = { n: 0, t: 0.6 };   /* coraza: con armas fuertes o tribu grande la pelea dura lo justo para vivir el concepto */ j.hp = Math.max(0, +(j.hp - dano).toFixed(1)); j.toque = 0.12; if (!j.hp) { j.acc = 'cae'; j.t = 0; m.balas = []; dice('vence', {}); } return; }
+    const e = m.malos.find(q => q.id === id); if (!e) return; if (A.enfria) e.lento = A.enfria; if (A.quema) e.quema = { n: 0, t: 0.6, quien }; e.hp -= dano; e.toque = 0.15; if (e.hp <= 0) { m.malos = m.malos.filter(q => q !== e); dice('cae', { id, tipo: e.tipo, x: e.x, y: e.y, quien, niv: e.n || 0 });   /* nunca «n»: es el número de orden del aviso */ m.caeMalo(e, quien); } };
+  m.caeMalo = (e, quien) => { ve('derrota', { x: e.x, y: e.y, tipo: e.tipo, mio: quien === 'yo' }); if (e.tipo === 'ladron' && !e.n) { m.lluviaFrutas.push({ x: +e.x.toFixed(2), y: e.y + 1, vy: 6, t: (e.id || 0) % 5 }); ve('mercado', { que: 'rescata', x: e.x, y: e.y + 1 }); } if (quien === 'yo') { m.puntos += TIPOS_E[e.tipo].puntos; m.vencidos++; } };
+  /* El escudo solo para lo que llega de frente. El lanzamiento fuerte lo rompe */
+  const tapa = (e, q) => e.tipo === 'barrera' && e.acc !== 'abre' && !q.carga && !q.A.abanico && q.vx * e.dir < 0;
+  const contra = (x, y, r) => { for (const e of m.malos) { const E = cajaE(e); if (Math.abs(e.x - x) < E.w + r && y > e.y - r && y < e.y + E.h + r) return e.id; } const j = m.jefe; if (j && j.hp > 0 && j.acc !== 'entra') { const c = cajaJefe(j); if (Math.abs(j.x - x) < c.w + r * 0.6 && y > c.y - r && y < c.y + c.h + r * 0.5) return 'j'; } return null; };
+
+  /* ── Enemigos (solo quien manda) ── */
+  const blancos = () => [...(yo.lee || yo.cansado ? [] : [yo]), ...corren().filter(o => !o.cansado)], cerca = x => blancos().sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0] || null;
+  function bala(tipo, x, y, vx, vy, g = 16) { const b = { tipo, x: +x.toFixed(2), y: +y.toFixed(2), vx: +vx.toFixed(1), vy: +vy.toFixed(1), g }; m.ponerBala(b); dice('bala', b); }
+  m.ponerBala = b => { m.balas.push({ ...b, id: m.idTiro++, t: 0 }); ve('bala', { x: b.x, y: b.y, tipo: b.tipo }); };
+  /* Comportamiento del enemigo propio de cada zona. e.viva: segundos desde que alguien lo tiene cerca. e.n y e.acc viajan por la red */
+  const QUIETOS = new Set(['acaparador', 'barrera', 'globo', 'freno']);
+  const PROPIO = {
+    /* Escasez: huye con la fruta; acorralado tiembla. Si pasan 9 s se la come y entonces persigue */
+    ladron(e, b, d, v, dt) { if (e.n) { e.acc = ''; e.dir = Math.abs(d) > 4 || !e.vx ? Math.sign(d) || e.dir : e.dir; e.vx = e.dir * v * 0.85; return; } if (e.viva > COME) { e.n = 1; e.acc = ''; return; }
+      const huye = -Math.sign(d) || 1, sig = e.x + huye * 0.9, corral = sueloEn(sig) < e.y - 1.7 || sueloEn(sig) > e.y + 1.7 || sig > paredM - 0.6 || sig < 0.5; e.dir = huye; if (Math.abs(d) > 9) { e.vx = 0; e.acc = ''; } else if (corral) { e.vx = 0; e.acc = 'corral'; e.dir = -huye; } else { e.vx = huye * v; e.acc = ''; } },
+    /* Monopolio: avanza tapado y solo cambia de lado al empezar cada vuelta; luego baja el escudo y cobra */
+    barrera(e, b, d, v) { const c = e.t % 3.6; if (c < 2.3) { if (e.acc === 'abre' || !e.ini) { e.ini = 1; e.dir = Math.sign(d) || e.dir; } e.acc = ''; e.ya = false; e.vx = d * e.dir > 1.6 ? e.dir * v : 0; } else { e.acc = 'abre'; e.vx = 0; if (!e.ya && c > 2.75) { e.ya = true; bala('moneda', e.x + e.dir * 0.6, e.y + 1.2, Math.max(-9, Math.min(9, d / 0.8)), 6); } } },
+    /* Inflación: cada 2,6 s sube un nivel, con más cuerpo y más vida */
+    globo(e, b, d, v, dt) { const n = Math.min(3, Math.max(e.n || 0, Math.floor((e.viva || 0) / CRECE))); if (n > (e.n || 0)) { e.n = n; e.hp += 1; } e.dir = Math.sign(d) || e.dir; e.vx = Math.abs(d) > 0.4 ? e.dir * v * (1 - 0.16 * (e.n || 0)) : 0; },
+    /* Recesión: toma aire (aviso) y sopla frío hacia delante */
+    freno(e, b, d, v) { const c = e.t % 3.6; if (c < 1.9) { e.acc = ''; e.dir = Math.sign(d) || e.dir; e.vx = Math.abs(d) > 2 ? e.dir * v : 0; } else { e.vx = 0; e.acc = c < 2.6 ? 'aire' : 'sopla'; } },
+    /* Deuda: salta hacia el jugador; cada 4,5 s sin vencerla nace un interesito, dos como máximo */
+    interes(e, b, d, v, dt) { salta(e, d, v); e.hijos = e.hijos || 0; e.acc = e.hijos < 2 && e.viva > MORA * (e.hijos + 1) - 0.8 ? 'aire' : ''; if (e.hijos < 2 && e.viva > MORA * (e.hijos + 1)) { const id = 1000 + e.id * 4 + e.hijos++; if (!m.malos.some(q => q.id === id)) nacen.push({ id, tipo: 'mora', x: e.x, y: e.y + 0.2, vx: 0, vy: 9, dir: e.dir, hp: 1, t: 0, y0: e.y, x0: e.x, suelo: false, acc: '' }); } },
+    mora(e, b, d, v) { salta(e, d, v); } };
+  const salta = (e, d, v) => { if (e.t % 1.15 < 0.45) { e.vx = 0; e.sal = false; if (Math.abs(d) > 0.6) e.dir = Math.sign(d); } else if (!e.sal) { e.sal = true; e.vy = 9.5; e.vx = e.dir * v; } else if (e.suelo) e.vx = 0; };
+  /* Brasa: tres quemaduras, cada una más fuerte. La lleva quien manda */
+  const arde = (o, id, dt) => { const q = o.quema; if (!q) return; q.t -= dt; if (q.t > 0) return; q.t = 0.6; q.n++; if (q.n >= 3) o.quema = null; m.aplicarGolpe(id, q.n * 0.5, q.quien); };
+  let paredM = 999; const nacen = [];
+  function pasoMalos(dt) {
+    const L = m.nivel, frente = Math.max(yo.lee ? -99 : yo.x, ...corren().map(o => o.x), -50);
+    const tope = TOPE_E[Math.min(4, cuantos()) - 1], cercaDe = () => m.malos.filter(e => e.x > frente - 14 && e.x < frente + 17).length;
+    while (m.salidos < L.malos.length && L.malos[m.salidos].x < frente + 15) { const q = L.malos[m.salidos], E = TIPOS_E[q.tipo]; if (q.mas >= cuantos()) { m.salidos++; continue; }
+      if (cercaDe() >= tope) break;   /* espera su turno: entra cuando caiga otro */ m.salidos++;
+      let x = q.x, y = q.y; if (x < frente + 11) { /* le tocó esperar: entra por delante, fuera de la vista, si ahí hay suelo y no pasa la puerta */ const T = cierra(), fin = (T ? T.x - 5 : L.arena.x0) - 1; x = 0; for (let p = frente + 12.5; p < Math.min(fin, frente + 16); p += 0.5) { const s = sueloEn(p); if (s > -50 && sueloEn(p - 1) === s && sueloEn(p + 1) === s) { x = p; y = s + (E.vuela ? 3.6 : 0); break; } } if (!x) continue; }
+      m.malos.push({ id: q.id, tipo: q.tipo, x, y, vx: 0, vy: 0, dir: -1, hp: Math.round(E.hp * (1 + (cuantos() - 1) * VIDA_AMIGO)), t: q.id * 0.7 % 2, y0: y, x0: x, suelo: true, acc: '' }); }
+    for (const e of [...m.malos]) arde(e, e.id, dt);
+    const dt0 = dt, cerrada = cierra(), pared = paredM = cerrada ? cerrada.puerta : L.arena.x0;
+    for (const e of m.malos) { if (e.lento > 0) e.lento -= dt0; const dt = e.lento > 0 ? dt0 * 0.35 : dt0; const E = TIPOS_E[e.tipo], b = cerca(e.x), v = E.v * dif; e.t += dt; if (e.toque > 0) e.toque -= dt; const d = b ? b.x - e.x : 0;
+      if (E.vuela) { const baja = e.t % 4.4 > 3 && b && Math.abs(d) < 7; if (!baja) e.meta = null; else if (e.meta == null) e.meta = b.y + 0.5; if (Math.abs(d) > 2.5) e.dir = Math.sign(d) || -1; e.x += e.dir * v * (baja ? 1.7 : 1) * dt; const ym = baja ? e.meta : e.y0 + Math.sin(e.t * 2.4) * 0.6; e.y += (ym - e.y) * Math.min(1, dt * (baja ? 3.2 : 2.2)); }
+      else { if (b && Math.abs(d) < 11) e.viva = (e.viva || 0) + dt; if (b && Math.abs(d) < 13 && e.suelo) { if (e.tipo === 'acaparador') { e.dir = Math.sign(d) || e.dir; const c = e.t % 2.8; if (c < 0.55) { e.vx = 0; e.acc = 'lanza'; if (!e.ya && c > 0.32) { e.ya = true; const T = 0.85; bala('saco', e.x + e.dir * 0.5, e.y + 1.5, Math.max(-9, Math.min(9, d / T)), 6.6); } } else { e.ya = false; e.acc = ''; e.vx = Math.abs(d) > 4 ? e.dir * v : 0; } }
+            else if (PROPIO[e.tipo]) PROPIO[e.tipo](e, b, d, v, dt);
+            else if (e.tipo === 'preciosaurio') { if (Math.abs(d) > 5 || !e.vx) e.dir = Math.sign(d) || e.dir; e.vx = e.dir * v; } else { if (!e.vx) e.dir = Math.sign(d) || -1; e.vx = e.dir * v; } }
+        /* no se tiran a los huecos ni cruzan la puerta */
+        const sig = e.x + Math.sign(e.vx) * 0.7; if (e.vx && (sueloEn(sig) < e.y - 1.7 || sig > pared - 0.4 || sig < 0)) { e.dir = -e.dir; e.vx = QUIETOS.has(e.tipo) ? 0 : e.dir * v; if (QUIETOS.has(e.tipo)) e.dir = -e.dir; } mover(e, dt, E.w * 0.7); if (e.pared && e.suelo) { if (e.tipo === 'preciosaurio' || e.tipo === 'interes' || e.tipo === 'mora' || e.tipo === 'ladron') e.vy = 11; else if (QUIETOS.has(e.tipo)) e.vx = 0; else { e.dir = -e.dir; e.vx = -e.vx; } } }
+    }
+    if (nacen.length) m.malos.push(...nacen.splice(0));
+    m.malos = m.malos.filter(e => e.y > -8 && e.x > frente - 34 && e.x < frente + 30);
+  }
+
+  /* ── Jefe (solo quien manda decide; los demás avanzan el reloj de la acción) ── */
+  const dentro = x => x > m.nivel.arena.x0 + 0.6;
+  function pasoJefe(dt) {
+    const a = m.nivel.arena, J = JEFES[m.nivel.i]; let j = m.jefe;
+    if (!j) { const L = blancos(), hay = L.filter(o => dentro(o.x)).length; if (!hay) { m.jefeT = 0; return; } m.jefeT = (m.jefeT || 0) + dt; if (hay < L.length && m.jefeT < ESPERA_JEFE) return;
+      const max = Math.round(J.hp * (1 + (cuantos() - 1) * 0.62) * (0.7 + 0.3 * dif)); m.jefe = j = { hp: max, max, x: a.x1 - 5, y: J.flota ? 1.4 : 0, dir: -1, acc: 'entra', t: 0, n: 0, s: 0, g: 1, vy: 0, vt: 0 }; m.malos = []; dice('jefe', {}); ve('jefe', { i: m.nivel.i }); return; }
+    j.t += dt; if (j.acc !== 'entra' && j.vt !== undefined) j.vt += dt; if (j.toque > 0) j.toque -= dt; const rabia = 1 + 0.35 * (1 - j.hp / j.max), b = cerca(j.x), cambia = acc => { j.acc = acc; j.t = 0; j.s++; j.ya = 0; }, lim = () => { const w = J.w; if (j.x < a.x0 + w) { j.x = a.x0 + w; return true; } if (j.x > a.x1 - w) { j.x = a.x1 - w; return true; } return false; };
+    arde(j, 'j', dt); if (j.acc === 'cae') return;
+    if (j.acc === 'entra') { if (j.t > 2.2) cambia('quieto'); return; }
+    if (j.acc === 'quieto') { if (b) j.dir = Math.sign(b.x - j.x) || j.dir; if (j.t > 0.9 / dif / rabia && b) cambia(J.hace[j.n++ % J.hace.length]); return; }
+    if (j.acc === 'anda') { if (b) j.dir = Math.sign(b.x - j.x) || j.dir; j.x += j.dir * J.v * dif * rabia * dt; if (J.flota) j.y = 1.4 + Math.sin(j.t * 3) * 0.9; lim(); if (j.t > 1.9) cambia('quieto'); return; }
+    if (j.acc === 'embiste') { if (j.t < DUDA) return; j.x += j.dir * 13 * (0.85 + 0.15 * dif) * dt; if (lim() || j.t > DUDA + 1.8) cambia('choca'); return; }
+    if (j.acc === 'choca') { if (j.t > 1.1) cambia('quieto'); return; }   /* mareado: momento para golpear */
+    if (j.acc === 'salta') { if (j.t < DUDA * 0.8) { j.meta = b ? b.x : j.x; j.de = j.x; return; } const u = Math.min(1, (j.t - DUDA * 0.8) / 0.85), me = Math.max(a.x0 + J.w, Math.min(a.x1 - J.w, j.meta ?? j.x)); j.x = (j.de ?? j.x) + (me - (j.de ?? j.x)) * u; j.y = 4 * u * (1 - u) * 4.6; if (u >= 1) { j.y = 0; cambia('onda'); } return; }
+    if (j.acc === 'onda') { if (j.t > 1.3) cambia('quieto'); return; }
+    if (j.acc === 'lanza') { const n = 3 + (j.hp < j.max / 2 ? 1 : 0); if (j.ya < n && j.t > 0.6 + j.ya * 0.3) { const d = b ? b.x - j.x : j.dir * 6, y = j.y + J.h * 0.7; if (J.flota) { for (let k = 0; k < 4; k++) { const q = Math.PI * (0.12 + 0.76 * (k + (j.ya % 2) * 0.5) / 4) + Math.PI; bala(J.bala, j.x, y, Math.cos(q) * 7, Math.sin(q) * -3, 9); } j.ya += 1.5; } else { bala(J.bala, j.x + j.dir * J.w * 0.8, y, Math.max(-12, Math.min(12, d / 0.95 + (j.ya - 1) * 2.4)), 5.4); j.ya++; } } if (j.t > 0.9 + n * 0.3) cambia('quieto'); return; }
+    if (j.acc === 'crece') { j.g = 1 + 0.75 * Math.min(1, Math.max(0, j.t - 0.5) / 0.9) * (j.t > 3.1 ? Math.max(0, 1 - (j.t - 3.1) / 0.5) : 1); if (b && j.t > 1.4 && j.t < 3.1) { j.x += Math.sign(b.x - j.x) * 3 * rabia * dt; j.y += (Math.max(0.4, Math.min(3.4, b.y - 0.4)) - j.y) * dt * 1.2; lim(); } if (j.t > 3.7) { j.g = 1; cambia('quieto'); } return; }
+    if (j.acc === 'lluvia') { if (j.t > DUDA + 1.6) cambia('quieto'); }
+  }
+  function peligroJefe() { const j = m.jefe; if (!j || !(j.hp > 0) || j.acc === 'entra') return; const c = cajaJefe(j);
+    if (Math.abs(yo.x - j.x) < c.w * 0.82 + MEDIO && yo.y < c.y + c.h * 0.86 && yo.y + ALTO > c.y + 0.1) m.herir(1, Math.sign(yo.x - j.x) || 1);
+    if (j.acc === 'onda' && Math.abs(Math.abs(yo.x - j.x) - j.t * 9.5) < 0.6 && yo.y < 0.75) m.herir(1, Math.sign(yo.x - j.x) || 1);
+    if (j.acc === 'lluvia') for (const q of lluvia(j, m.nivel.arena)) { const u = (j.t - q.t) / 0.42; if (u > 0.45 && u < 1.05 && Math.abs(yo.x - q.x) < 0.95) { const y = 9 * (1 - u); if (yo.y + ALTO > y && yo.y < y + 1) m.herir(1, Math.sign(yo.x - q.x) || 1); } } }
+
+  /* ── Burbuja: alcanza a la tribu cuando alguien queda muy atrás ── */
+  m.burbuja = (x, y) => { yo.burbuja = 0.9; yo.bx = yo.x; yo.by = yo.y; yo.ax = x; yo.ay = y; yo.atras = 0; ve('burbuja', { x: yo.x, y: yo.y }); };
+  function juntos(dt) {
+    const L = corren(); if (!L.length || yo.lee || yo.burbuja || m.venceT) { yo.atras = 0; return; }
+    const lider = L.reduce((a, b) => (b.x > a.x ? b : a)), enArena = dentro(lider.x) && !dentro(yo.x) && (m.jefe || lider.enArena > 4); const T = cierra();
+    if ((lider.x - yo.x > CORREA && !(T && lider.x < T.puerta && yo.x > T.x - 2)) || enArena) { yo.atras += dt; if (yo.atras > (enArena ? 1.5 : 1.1)) { const s = lider.suelo ? lider.y : Math.max(0, sueloEn(lider.x)); m.burbuja(lider.x - 0.8 > m.nivel.arena.x0 || !enArena ? lider.x : m.nivel.arena.x0 + 1.5, s + 0.1); } } else yo.atras = 0;
+  }
+
+  /* Gestos para la tribu: frases fijas, sin texto libre. No pasan por las acciones: nunca pueden golpear */
+  m.gesto = i => { if (yo.gestoT > 1.4 || !(i >= 0 && i < GESTOS.length)) return false; yo.gesto = i; yo.gestoT = 2.8; m.nGesto++; ve('gesto', { s: 'yo', i }); return true; };
+
+  /* ── Un paso ── e = { x: -1..1, salta, ataca, arriba, abajo } ── */
+  m.paso = (dt, e = {}) => {
+    m.t = reloj ? reloj() : m.t + dt; if (m.final) return; const L = m.nivel;
+    if (yo.inv > 0) yo.inv -= dt; if (yo.espera > 0) yo.espera -= dt; if (yo.atq > 0) yo.atq -= dt; if (yo.golpeT > 0) yo.golpeT -= dt; if (yo.bajaT > 0) yo.bajaT -= dt;
+    for (const o of m.otros.values()) { o.enArena = o.zona === m.zona && dentro(o.x) ? (o.enArena || 0) + dt : 0; }
+    for (const k in m.puertaT) if (m.puertaT[k].t > 0) m.puertaT[k].t -= dt;
+    if (yo.burbuja > 0) { yo.burbuja = Math.max(0, yo.burbuja - dt); const u = 1 - yo.burbuja / 0.9, s = u * u * (3 - 2 * u); yo.x = yo.bx + (yo.ax - yo.bx) * s; yo.y = yo.by + (yo.ay - yo.by) * s + Math.sin(u * Math.PI) * 2.5; yo.vx = yo.vy = 0; if (!yo.burbuja) { yo.seguro = { x: yo.ax, y: Math.max(0, sueloEn(yo.ax)) }; yo.inv = 1.5; } }
+    else if (yo.cansado > 0) { const ayuda = corren().some(o => !o.cansado && Math.hypot(o.x - yo.x, o.y - yo.y) < 1.7); yo.cansado -= dt * (ayuda ? 4 : 1); yo.vx = 0; mover(yo, dt, MEDIO); if (yo.y < -6) { yo.x = yo.seguro.x; yo.y = yo.seguro.y; yo.vy = 0; } if (yo.cansado <= 0) { yo.cansado = 0; yo.vida = Math.min(VIDA, 3 + m.cansZ); yo.inv = 2.5 + Math.min(3, m.cansZ - 1) * 0.6; /* quien se cansa varias veces en una zona vuelve con más vida y protección: solo cambia su propio cuerpo */ ve('levanta', { x: yo.x, y: yo.y, ayuda }); } }
+    else if (!yo.lee) {
+      const meta = (yo.golpeT > 0 ? yo.vx / VEL : e.x || 0) * VEL * (yo.carga > 0.3 ? 0.75 : 1) * (yo.frio > 0 ? 0.65 : 1); yo.vx += (meta - yo.vx) * Math.min(1, dt * (yo.suelo ? 16 : 9)); if (e.x) yo.dir = e.x > 0 ? 1 : -1;
+      if (yo.sobre && yo.sobre.amp && yo.suelo) yo.x += yo.sobre.amp * (Math.sin(yo.sobre.vel * m.t) - Math.sin(yo.sobre.vel * (m.t - dt)));
+      if (e.salta && !yo.saltaba) yo.buffer = 0.13; yo.saltaba = !!e.salta; if (yo.buffer > 0) yo.buffer -= dt; if (yo.suelo) { yo.coyote = 0.1; yo.doble = false; } else yo.coyote -= dt;
+      if (yo.buffer > 0) { if (e.abajo && yo.suelo && yo.sobre) { yo.bajaT = 0.25; yo.buffer = 0; yo.y -= 0.06; } else if (yo.coyote > 0) { yo.vy = SALTO; yo.coyote = 0; yo.buffer = 0; ve('salto', { x: yo.x, y: yo.y }); } else if (!yo.doble) { yo.vy = DOBLE; yo.doble = true; yo.buffer = 0; yo.giro = 0.45; ve('doble', { x: yo.x, y: yo.y }); } }
+      if (yo.giro > 0) yo.giro -= dt; if (yo.vy <= 6) yo.lanzado = false; if (!e.salta && yo.vy > 6 && !yo.doble && !yo.lanzado) yo.vy -= 40 * dt;   /* salto corto si suelta */
+      const antes = yo.suelo, vy = yo.vy; mover(yo, dt, MEDIO); if (yo.suelo && !antes && vy < -7) ve('cae', { x: yo.x, y: yo.y });
+      if (yo.suelo && !yo.sobre && sueloEn(yo.x - 0.7) === yo.y && sueloEn(yo.x + 0.7) === yo.y) yo.seguro = { x: yo.x, y: yo.y };
+      /* bordes: puerta del tótem, compañeros lejos, arena cerrada */
+      const T = cierra(), otros = corren(), tope = T ? T.puerta - 0.5 : m.jefe && m.jefe.acc !== 'cae' ? L.arena.x1 - 0.5 : L.largo - 0.5; let min = 0.3; if (m.jefe && dentro(yo.x)) min = L.arena.x0 + 0.5; yo.x = Math.max(min, Math.min(tope, yo.x)); if (otros.length) { const ultimo = Math.min(...otros.map(o => o.x)); if (yo.x > ultimo + CORREA + 2 && yo.vx > 0 && !dentro(yo.x)) { yo.x = Math.max(ultimo + CORREA + 2, yo.x - yo.vx * dt); } }
+      if (yo.y < -6) caer();
+      /* lanzar: toque = tiro normal; mantener y soltar = tiro cargado */
+      if (e.ataca) { if (!yo.ataca && yo.espera <= 0) atacar(e.arriba, false); yo.carga += yo.esp ? 0 : dt; if (yo.carga >= 0.7 && !yo.lista) { yo.lista = true; ve('carga', {}); } } else { if (yo.lista && yo.ataca) atacar(e.arriba, true); yo.carga = 0; yo.lista = false; } yo.ataca = !!e.ataca;
+      for (const g of L.chorros) if (chorroOn(g, m.t) && Math.abs(yo.x - g.x) < 0.85 && yo.y > g.y - 0.2 && yo.y < g.y + 4.4) { if (yo.vy < 9) ve('chorro', { x: g.x, y: g.y }); yo.vy = Math.max(yo.vy, 13.5); yo.doble = false; yo.suelo = false; }
+      for (const c of L.caidas) { const q = caidaEn(c, m.t); if (q.cae > 0.4 && Math.abs(yo.x - c.x) < 0.7 && yo.y < c.y + 1.4 + 6 * (1 - q.cae)) m.herir(1, Math.sign(yo.x - c.x) || 1); }
+      for (const o of L.obst) { const d = Math.abs(yo.x - o.x); if (d > 7) continue;
+        if (o.que === 'tambor') { if (d < 0.85 && vy < -1.5 && yo.y < o.y + 0.75 && yo.y > o.y - 0.1) { yo.y = o.y + 0.75; yo.vy = 19.5; yo.lanzado = true; yo.doble = false; yo.suelo = false; yo.coyote = 0; ve('tambor', { x: o.x, y: o.y }); } }
+        else if (o.que === 'colgado') { const q = colgadoEn(o, m.t); if (Math.hypot(yo.x - q.x, Math.max(yo.y, Math.min(yo.y + ALTO, q.y)) - q.y) < 0.68) m.herir(1, Math.sign(yo.x - q.x) || 1); }
+        else { const q = fuegoEn(o, m.t); if (q.arde !== undefined && o.son !== q.k) { o.son = q.k; ve('llama', { x: o.x, y: o.y }); } else if (q.arde === undefined) o.son = -1; if (q.arde !== undefined && d < 0.6 && yo.y < o.y + q.alto * Math.min(1, q.arde * 6)) m.herir(1, Math.sign(yo.x - o.x) || 1); } }
+      for (const q of [m.frutas, m.lluviaFrutas]) for (const f of q) if (!f.no && Math.abs(f.x - yo.x) < 0.75 && f.y > yo.y - 0.5 && f.y < yo.y + 2) { f.no = true; m.comidas++; m.puntos++; energia(1); yo.vida = Math.min(VIDA, yo.vida + 0.5); ve('come', { x: f.x, y: f.y }); }
+      const P = L.pintura; if (P && !m.pinturas.has(L.i) && Math.abs(P.x - yo.x) < 0.9 && P.y > yo.y - 0.6 && P.y < yo.y + 2.1) { m.pinturas.add(L.i); ve('pintura', { x: P.x, y: P.y, i: L.i }); }
+      juntos(dt);
+    }
+    /* mientras la tribu termina de responder, cae fruta junto al tótem */
+    const T = cierra(); if (T && m.hechos > T.k && !yo.lee) { const q = m.puertaT[T.k]; if (q) { q.r = (q.r || 0) + dt; if (q.r > 2.6 && q.f < 6) { q.r = 0; q.f++; m.lluviaFrutas.push({ x: T.x - 3 + (q.f * 2.63) % 5.6, y: 9, vy: 0, t: q.f % 5 }); } } }
+    for (const f of m.lluviaFrutas) { if (f.vy != null) { f.vy -= 14 * dt; f.y += f.vy * dt; const s = Math.max(0, sueloEn(f.x)) + 0.7; if (f.vy < 0 && f.y < s) { f.y = s; f.vy = null; } } } m.lluviaFrutas = m.lluviaFrutas.filter(f => !f.no);
+
+    if (m.modo !== 'sigue') { pasoMalos(dt); pasoJefe(dt); } else { for (const e of m.malos) { if (e.toque > 0) e.toque -= dt; e.t += dt; e.tx += (e.vx || 0) * dt; e.x += (e.tx - e.x) * Math.min(1, dt * 10); e.y += (e.ty - e.y) * Math.min(1, dt * 10); } const j = m.jefe; if (j) { j.t += dt; if (j.toque > 0) j.toque -= dt; if (j.acc === 'embiste' && j.t > DUDA) j.tx += j.dir * 13 * dt; j.x += (j.tx - j.x) * Math.min(1, dt * 11); j.y += (j.ty - j.y) * Math.min(1, dt * 12); j.g += (j.tg - j.g) * Math.min(1, dt * 8); } }
+    mercado(dt);
+    /* Pingüifreno: cada equipo mira si su propio cuerpo está en el soplo. No hace daño, solo vuelve lento */
+    if (yo.frio > 0) yo.frio -= dt; if (!yo.lee && !yo.cansado && !yo.burbuja && !(yo.inv > 1)) for (const e of m.malos) if (e.tipo === 'freno' && e.acc === 'sopla') { const d = (yo.x - e.x) * e.dir; if (d > -0.3 && d < SOPLO && Math.abs(yo.y - e.y) < 1.5) { if (!(yo.frio > 0)) ve('frio', { x: yo.x, y: yo.y }); yo.frio = 1.5; } }
+    for (const e of m.malos) if (TIPOS_E[e.tipo].idea && !m.vistos.has(e.tipo) && Math.abs(e.x - yo.x) < 9 && !yo.lee) { m.vistos.add(e.tipo); ve('conoce', { tipo: e.tipo }); }
+    /* hielo: lo rompe quien lo pise, sea uno mismo o un compañero */
+    for (const p of L.repisas) if (p.hielo && hieloEn(p, m.t) === null) for (const o of [yo, ...gente()]) if ((o === yo ? yo.suelo && yo.sobre === p : o.suelo && Math.abs(o.y - p.y) < 0.15 && o.x > p.x0 - 0.2 && o.x < p.x1 + 0.2)) { p.toca = m.t; ve('cruje', { x: (p.x0 + p.x1) / 2, y: p.y }); break; }
+    { const cual = ['tambor', 'colgado', 'marea', 'hielo', 'fuego'][L.i]; if (!yo.lee && !m.vistos.has(cual) && yo.x > L.calma[0] - 3 && yo.x < L.calma[1]) { m.vistos.add(cual); ve('conoce', { obst: cual }); } }
+    /* compañeros: van hacia donde dijeron estar, con su velocidad */
+    if (yo.gestoT > 0) yo.gestoT -= dt;
+    for (const o of m.otros.values()) { if (o.gestoT > 0) o.gestoT -= dt; if (o.cansado > 0) { if (o.zona === m.zona && !yo.cansado && !yo.lee && Math.hypot(o.x - yo.x, o.y - yo.y) < 1.7) o.cuido = (o.cuido || 0) + dt; } else { if (o.cuido > 0.4) { m.ayudas++; ve('ayudaste', { s: o.s }); } o.cuido = 0; }
+      o.visto = (o.visto || 0) + dt; if (o.visto < 0.35) { o.tx += o.vx * dt; if (!o.suelo) { o.vy -= GRAV * dt; o.ty += o.vy * dt; const s = sueloEn(o.tx); if (o.ty < s && s > -50) o.ty = s; } } const k = Math.min(1, dt * 13); if (Math.abs(o.tx - o.x) > 9) { o.x = o.tx; o.y = o.ty; } o.x += (o.tx - o.x) * k; o.y += (o.ty - o.y) * k; if (o.atq > 0) o.atq -= dt; }
+
+    /* proyectiles propios y de compañeros: solo los propios golpean */
+    for (const q of m.tiros) { q.t += dt; if (q.A.crece) { const c = 1 + q.A.crece * Math.min(1, q.t / 0.9); q.r = q.A.r * c; q.dano = +(q.A.dano * (1 + 2 * (c - 1) / q.A.crece)).toFixed(1); } if (q.A.vuelve) { const u = q.t / q.A.vida; q.vx = q.dir * q.A.v * (1 - 2 * u) * (q.vy > 5 ? 0.3 : 1); } q.vy -= q.A.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; if (q.A.rueda) { const s = sueloEn(q.x) + q.r; if (q.y < s && s > -50) { if (s - q.y > 1) q.fin = true; q.y = s; q.vy = 0; } } else if (!q.A.vuelve && q.y < sueloEn(q.x)) { q.fin = true; ve('choque', { x: q.x, y: q.y, arma: q.arma }); }
+      if (q.mio && !q.fin) { const id = contra(q.x, q.y, q.r), blanco = id === null || id === 'j' ? null : m.malos.find(e => e.id === id); if (blanco && tapa(blanco, q)) { if (!q.tapado) ve('tapa', { x: q.x, y: q.y }); q.tapado = true; if (!q.A.vuelve) q.fin = true; } else if (id !== null && !q.ya.has(id)) { q.ya.add(id); golpear(id, blanco && blanco.tipo === 'freno' && q.arma === 3 ? q.dano * 2 : q.dano, q.x, q.y, q.arma); if (!(q.A.pasa && id !== 'j') && !(q.A.vuelve)) q.fin = true; } } else if (!q.mio && contra(q.x, q.y, q.r) !== null && !q.A.pasa) q.fin = true;
+      if (q.t > q.A.vida) q.fin = true; }
+    m.tiros = m.tiros.filter(q => !q.fin);
+    for (const b of m.balas) { b.t += dt; b.vy -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < sueloEn(b.x) || b.t > 4) { b.fin = true; ve('rompe', { x: b.x, y: b.y, tipo: b.tipo }); } else if (Math.abs(b.x - yo.x) < 0.6 && b.y > yo.y - 0.1 && b.y < yo.y + ALTO + 0.1 && m.herir(1, Math.sign(b.vx) || 1)) b.fin = true; }
+    m.balas = m.balas.filter(b => !b.fin);
+    /* contacto con enemigos: desde arriba se rebota y se golpea; de lado, duele */
+    if (!yo.lee && !yo.burbuja && !yo.cansado) { for (const e of m.malos) { const E = cajaE(e); if (Math.abs(e.x - yo.x) < E.w + MEDIO * 0.8 && yo.y < e.y + E.h && yo.y + ALTO > e.y) { if (yo.vy < -2 && yo.y > e.y + E.h * 0.45) { yo.vy = 11; yo.doble = false; m.pisotones++; golpear(e.id, 1, e.x, e.y + E.h); } else m.herir(1, Math.sign(yo.x - e.x) || 1); break; } } peligroJefe(); }
+
+    if (m.jefe && m.jefe.acc === 'cae') { if (!m.venceT) { m.venceT = 0.001; m.puntos += 20; if (!m.cansZ) m.firmes++; ve('vence', { x: m.jefe.x, y: m.jefe.y, i: L.i }); yo.ener = ENERGIA; ve('arma', { arma: 5 + L.i }); } m.venceT += dt; if (m.venceT > 5) { if (m.zona >= niveles.length - 1) { m.final = true; ve('final'); } else if (m.modo !== 'sigue') { m.irA(m.zona + 1); } } }
+    m.diario = m.diario.filter(q => m.t - q.t < 1.1); m.acciones = m.acciones.filter(q => m.t - q.t < 1.1);
+  };
+  m.irA(zona, hechos); m.ev = []; return m;
+}
