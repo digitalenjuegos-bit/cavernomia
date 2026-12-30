@@ -61,7 +61,7 @@ export function crearPersona(tipo, variante = 0, { hombro = 0.255, alto = 0.77, 
         if (at >= 0) { if (o.s > 0) { const u = at; hx = 0.28; hy = 1.62 - u * u * 0.98; hz = lerp(-0.34, 0.68, Math.min(1, u * 1.6)); } else va(-0.46, 0.7, lerp(0.42, -0.24, at), 1); } else if (e.carga) { if (o.s > 0) { hx = 0.34; hy = 1.32 + Math.sin(st.t * 40) * 0.014; hz = -0.4; } else va(-0.3, 0.86, 0.42, 1); }
         if (st.bor > 0.05) va(o.s * 0.62, 0.95 + Math.sin(st.t * 9 + o.s * 1.6) * 0.2, 0.05, st.bor);
         const [ka, ca] = at >= 0 ? [2600, 90] : [520, 34]; coge(o, o.h[0].paso(hx, ka, ca, dt), o.h[1].paso(hy, ka, ca, dt), o.h[2].paso(hz, ka, ca, dt)); }
-      g.visible = !(e.inv > 0 && !e.lee && Math.floor(e.inv * 14) % 2);
+      g.visible = !(e.inv > 0 && !e.lee && (e.inv * 6) % 1 < 0.28);   /* parpadeo corto: casi siempre se ve */
     } };
 }
 

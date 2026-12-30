@@ -174,11 +174,14 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
   /* ── Daño propio ── */
   m.herir = (n = 1, dx = 0) => { if (yo.inv > 0 || yo.cansado || yo.lee || yo.burbuja || m.final || m.venceT) return false; yo.vida -= n; yo.inv = 1.4; yo.vy = 7; { /* el golpe nunca te lanza a un hueco: si detrás no hay suelo, el empujón se anula, y siempre recuperas el doble salto */ const cae = d => d && [0.8, 1.6, 2.4].some(k => sueloEn(yo.x + d * k) < -50); if (cae(dx)) dx = 0; yo.doble = false; } yo.vx = dx * 6; yo.golpeT = 0.22; yo.carga = 0; ve('dolor', { x: yo.x, y: yo.y + 0.8 });
     if (yo.vida <= 0) { yo.vida = 0; yo.cansado = DESCANSO; m.cansancios++; m.cansZ++; ve('cansado', { x: yo.x, y: yo.y }); } return true; };
-  function caer() { ve('caer', { x: yo.x, y: yo.y }); yo.x = yo.seguro.x; yo.y = yo.seguro.y; yo.vx = yo.vy = 0; yo.suelo = true; yo.inv = 0; m.herir(1); yo.vy = 0; yo.inv = 2; }
+  function caer() { ve('caer', { x: yo.x, y: yo.y }); yo.x = yo.seguro.x; yo.y = yo.seguro.y; yo.vx = yo.vy = 0; yo.suelo = true; yo.inv = 0; m.herir(1); yo.vy = 0; yo.inv = 2; if (Math.abs(yo.seguro.x - cae.x) < 3) cae.n++; else cae = { x: yo.seguro.x, n: 1 }; if (cae.n >= 3 && !yo.cansado) cruza(); }
+  /* Tres caídas en el mismo hueco: una burbuja lo cruza, sin pasar por encima de un tótem, una puerta o el jefe */
+  let cae = { x: -99, n: 0 };
+  function cruza() { const L = m.nivel, T = L.totems.find(t => t.k >= m.hechos), P = L.totems.find(t => t.puerta > yo.x && !m.puerta(t).abierta), tope = Math.min(T ? T.x - 1 : 1e9, P ? P.puerta - 1 : 1e9, L.arena.x0 - 1); let x = yo.x, hueco = false; for (; x < tope; x += 0.25) { const s = sueloEn(x); if (s < -50) hueco = true; else if (hueco && sueloEn(x + 0.8) === s && sueloEn(x + 1.4) === s) { m.burbuja(x + 0.8, s + 0.1, true); cae = { x: -99, n: 0 }; return; } } }
 
   /* ── Tótems: uno por pregunta. La puerta espera a la tribu, con un máximo ── */
   m.toca = () => { if (yo.lee || yo.cansado || yo.burbuja || !yo.suelo || m.final || m.venceT) return null; return m.nivel.totems.find(t => t.k >= m.hechos && yo.x >= t.x - 0.9) || null; };
-  m.listo = (T, ok, racha) => { yo.lee = false; m.hechos = Math.max(m.hechos, T.k + 1); yo.inv = 2; if (ok) { yo.arma = 1 + T.k % 4; yo.fuerza = Math.min(3, racha); yo.vida = Math.min(VIDA, yo.vida + 2); energia(6); m.puntos += 15 + Math.min(3, racha) * 2; ve('premio', { x: yo.x, y: yo.y, arma: yo.arma }); } else { yo.arma = 0; yo.fuerza = 1; ve('sinpremio', { x: yo.x, y: yo.y }); } };
+  m.listo = (T, ok, racha) => { yo.lee = false; m.hechos = Math.max(m.hechos, T.k + 1); yo.inv = 2; if (ok) { const tope = yo.arma >= 4; yo.arma = Math.min(4, yo.arma + 1); /* de menor a mayor: acertar nunca da un arma peor */ yo.fuerza = Math.min(3, racha); yo.vida = Math.min(VIDA, yo.vida + (tope ? VIDA : 2)); energia(tope ? ENERGIA : 6); m.puntos += 15 + Math.min(3, racha) * 2; ve('premio', { x: yo.x, y: yo.y, arma: yo.arma }); } else { yo.arma = 0; yo.fuerza = 1; ve('sinpremio', { x: yo.x, y: yo.y }); } };
   m.puerta = T => { if (m.hechos <= T.k) return { abierta: false }; const faltan = gente().filter(o => o.hechos === T.k); if (!faltan.length) return { abierta: true }; const q = (m.puertaT[T.k] = m.puertaT[T.k] || { t: ESPERA_TOTEM, f: 0 }); return { abierta: q.t <= 0, faltan, queda: q.t }; };
   const cierra = () => m.nivel.totems.find(T => !m.puerta(T).abierta) || null;
 
@@ -268,7 +271,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     if (j.acc === 'lluvia') for (const q of lluvia(j, m.nivel.arena)) { const u = (j.t - q.t) / 0.42; if (u > 0.45 && u < 1.05 && Math.abs(yo.x - q.x) < 0.95) { const y = 9 * (1 - u); if (yo.y + ALTO > y && yo.y < y + 1) m.herir(1, Math.sign(yo.x - q.x) || 1); } } }
 
   /* ── Burbuja: alcanza a la tribu cuando alguien queda muy atrás ── */
-  m.burbuja = (x, y) => { yo.burbuja = 0.9; yo.bx = yo.x; yo.by = yo.y; yo.ax = x; yo.ay = y; yo.atras = 0; ve('burbuja', { x: yo.x, y: yo.y }); };
+  m.burbuja = (x, y, cruza = false) => { yo.burbuja = 0.9; yo.bx = yo.x; yo.by = yo.y; yo.ax = x; yo.ay = y; yo.atras = 0; ve('burbuja', { x: yo.x, y: yo.y, cruza }); };
   function juntos(dt) {
     const L = corren(); if (!L.length || yo.lee || yo.burbuja || m.venceT) { yo.atras = 0; return; }
     const lider = L.reduce((a, b) => (b.x > a.x ? b : a)), enArena = dentro(lider.x) && !dentro(yo.x) && (m.jefe || lider.enArena > 4); const T = cierra();

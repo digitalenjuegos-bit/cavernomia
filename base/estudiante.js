@@ -322,7 +322,7 @@ export async function iniciarEvaluacion(opts = {}) {
       const ov = document.createElement('div'); ov.className = 'ev-overlay';
       ov.innerHTML = '<div class="ev-card"><h2>' + (segundo ? 'CARRERA EXTRA' : 'ANTES DE EMPEZAR') + '</h2>' +
         (hechas ? '<p class="ev-resume"><b>Continúas donde ibas:</b> ' + hechas + ' de ' + EXAM.cuantas + ' preguntas respondidas.</p>' : '') + (TAREA ? T.REGLA_PESTANA : '') + '<ul class="ev-rules">' +
-        '<li>Responderás <b>' + EXAM.cuantas + '</b> preguntas. Tu nota es sobre 10: cada acierto vale ' + String(Math.round(1000 / EXAM.cuantas) / 100).replace('.', ',') + ' puntos.</li>' +
+        '<li>Responderás <b>' + EXAM.cuantas + '</b> preguntas. Tu nota es sobre 10: cada acierto vale ' + String(Math.round(1000 / EXAM.cuantas) / 100).replace('.', ',') + (EXAM.cuantas === 10 ? ' punto' : ' puntos') + '.</li>' +
         (segundo ? '<li>Tu docente te habilitó esta oportunidad, con otras preguntas del mismo tema. En la primera sacaste <b>' + I.fmtNota(I.nota1(res.base)) + '</b>. Si ahora sacas más, tu nota final será el <b>promedio</b> de los dos; si no, se queda la primera. Nunca baja.</li>'
           : '<li>Tienes <b>un solo intento</b>.</li>') +
         (TAREA ? (TEST ? '' : '<li>Vas a entrar como <b>' + esc($('ev-student').value) + '</b>. Si no eres tú, pulsa VOLVER: la nota quedará a ese nombre.</li>') + '<li>Puedes hacerla por partes hasta el <b>' + esc(T.fmtFecha(res.plazo || TAREA.fin)) + '</b>. A esa hora se cierra, aunque estés jugando.</li><li>Al responder verás si acertaste y cuál era la respuesta correcta.</li>' : '') +

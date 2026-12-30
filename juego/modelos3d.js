@@ -7,7 +7,8 @@ const mat = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, rou
 export const MAT = { fijo: mat(), liso: mat({ roughness: 0.85 }), tinte: mat({ roughness: 0.8 }), brillo: mat({ roughness: 0.28 }), luz: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }) };
 
 /* Figuras vivas: un filo de luz en la silueta para que resalten sobre el fondo */
-const filo = m => { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float fl = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6); outgoingLight += (diffuseColor.rgb * .75 + vec3(.3, .27, .2)) * fl * smoothstep(-.35, .75, normal.y + normal.x * -.35);\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'filo'; return m; };
+export const BORDE = { value: new THREE.Color(0, 0, 0) };   /* borde extra por zona: frío en el volcán, donde todo es naranja */
+const filo = m => { m.onBeforeCompile = s => { s.uniforms.BORDE = BORDE; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 BORDE;').replace('#include <opaque_fragment>', 'float fl = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6); outgoingLight += (diffuseColor.rgb * .75 + vec3(.3, .27, .2)) * fl * smoothstep(-.35, .75, normal.y + normal.x * -.35) + BORDE * pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.2);\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'filo'; return m; };
 const VIVO = { fijo: filo(mat()), liso: filo(mat({ roughness: 0.85 })), tinte: filo(mat({ roughness: 0.8 })), brillo: filo(mat({ roughness: 0.28 })), luz: MAT.luz }, vivos = new Set();
 /* Grano fino de corteza y roca: relieve en el material, sin sumar triángulos. detalle 0 lo apaga en equipos lentos */
 export const detalle = { value: 1 };

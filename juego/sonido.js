@@ -25,14 +25,20 @@ function tono(f, dur, { tipo = 'sine', vol = 0.15, a = 0, fin = null, mus = fals
 }
 /* Música de fondo: un bucle alegre y suave, más rápido en las etapas altas */
 let musicaT = null, paso = 0, tempo = 260;
-const MEL = [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 659, 587], BAJO = [131, 131, 175, 175, 147, 147, 196, 196];
-let tenso = false;
+/* Una melodía por zona (0 = silencio), con su bajo, su timbre y su paso */
+const TEMAS = [
+  { m: [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 659, 587], b: [131, 131, 175, 175, 147, 147, 196, 196], o: 'triangle', t: 260 },
+  { m: [440, 0, 523, 587, 0, 659, 587, 523, 440, 0, 392, 440, 523, 0, 440, 0], b: [110, 165, 110, 165, 98, 147, 110, 165], o: 'triangle', t: 230 },
+  { m: [587, 740, 880, 740, 988, 880, 740, 587, 659, 784, 988, 784, 1109, 988, 784, 659], b: [147, 147, 147, 220, 165, 165, 220, 220], o: 'sine', t: 215 },
+  { m: [988, 0, 0, 784, 0, 740, 0, 0, 880, 0, 0, 740, 0, 659, 0, 0], b: [82, 82, 98, 98, 110, 110, 123, 123], o: 'sine', t: 275 },
+  { m: [330, 330, 392, 330, 466, 440, 392, 330, 330, 330, 392, 494, 466, 392, 349, 311], b: [82, 82, 82, 87, 82, 82, 98, 87], o: 'triangle', t: 195 }];
+let tenso = false, tema = TEMAS[0];
 const MEL_T = [440, 523, 659, 523, 440, 523, 698, 523, 415, 494, 659, 494, 415, 494, 622, 494];   /* últimos metros: en menor y más rápida */
 export function musica(on, etapa = 0, final = false, noche = false) {
-  tenso = final || noche; tempo = final ? 135 : Math.max(170, 260 - etapa * 12);
+  tenso = final || noche; tema = TEMAS[Math.floor(etapa / 2) % 5]; tempo = final ? 135 : tema.t;
   if (!on) { clearTimeout(musicaT); musicaT = null; return; }
   if (musicaT) return;
-  const tic = () => { if (!mudo) { tono((tenso ? MEL_T : MEL)[paso % 16], 0.16, { mus: true, tipo: 'triangle', vol: tenso ? 0.04 : 0.025 }); if (paso % 2 === 0) tono(BAJO[(paso / 2) % 8], 0.3, { mus: true, tipo: 'sine', vol: 0.05 }); }
+  const tic = () => { if (!mudo) { const f = (tenso ? MEL_T : tema.m)[paso % 16]; if (f) tono(f, tenso ? 0.16 : 0.2, { mus: true, tipo: tenso ? 'triangle' : tema.o, vol: tenso ? 0.04 : 0.025 }); if (paso % 2 === 0) tono(tema.b[(paso / 2) % 8], 0.3, { mus: true, tipo: 'sine', vol: 0.05 }); }
     paso++; musicaT = setTimeout(tic, tempo); };
   tic();
 }
