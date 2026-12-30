@@ -14,12 +14,14 @@
 <body class="ev-page cv-body en-portada">
 <canvas id="cvEscena" aria-label="Mundo prehistórico visto de lado"></canvas>
 
+<button class="ev-btn gris" id="cvCineCerrar" type="button" hidden>CERRAR ✕</button>
 <section class="cv-portada" id="portada">
   <h1 class="cv-logo" aria-label="Cavernomía"><span aria-hidden="true"><i>C</i><i>A</i><i>V</i><i>E</i><i>R</i><i>N</i><i>O</i><i>M</i><i>Í</i><i>A</i></span><small>LA TRIBU QUE INVENTÓ LA ECONOMÍA</small></h1>
   <div id="inicio"></div>
   <button class="cv-pj" id="cvPj" type="button" aria-label="Cambiar de personaje"><img id="cvPjFoto" alt=""><span><b id="cvPjNombre"></b><small id="cvPjLema"></small></span><em>CAMBIAR ▸</em></button>
-  <button class="ev-btn azul" id="cvComo" type="button">CÓMO JUGAR</button>
-  <button class="ev-btn gris" id="cvAj" type="button">AJUSTES</button>
+  <div class="cv-menu"><button class="ev-btn azul" id="cvComo" type="button">CÓMO JUGAR</button>
+  <button class="ev-btn naranja" id="cvVer" type="button" hidden>VER TRÁILER ▶</button>
+  <button class="ev-btn gris" id="cvAj" type="button">AJUSTES</button></div>
 </section>
 <div class="ev-overlay" id="cvAjCapa" hidden role="dialog" aria-modal="true" aria-label="Ajustes"><div class="ev-card cv-como cv-ajustes" id="cvAjCard"></div></div>
 <div class="ev-overlay" id="cvPjCapa" hidden role="dialog" aria-modal="true" aria-label="Elige tu personaje"><div class="ev-card cv-galeria">

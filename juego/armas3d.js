@@ -52,7 +52,7 @@ export function modeloArma(i, mano = false) {
 }
 
 /* ══════════ Partículas suaves ══════════  una sola malla y una sola orden de dibujo.
-   forma: 0 mancha suave (humo, vaho, polvo) · 1 punto encendido · 2 astilla · 3 anillo · 4 destello en cruz · 5 gota */
+   forma: 0 mancha suave (humo, vaho, polvo) · 1 punto encendido · 2 astilla · 3 anillo · 4 destello en cruz · 5 gota · 6 arco del lanzamiento */
 export function crearParticulas(esc, tope = 420) {
   const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
   const A = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(tope * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }, sitio = A('sitio', 4), forma = A('forma', 4), tono = A('tono', 4); g.instanceCount = 0;
@@ -65,6 +65,7 @@ export function crearParticulas(esc, tope = 420) {
         else if (f.x < 2.5) { float b = abs(u.y) * 1.25 + abs(u.x + u.y * .4) * .85; a = smoothstep(.95, .82, b); k *= .55 + .6 * step(u.y * .6, u.x * .5) + .3 * u.y; }
         else if (f.x < 3.5) { a = smoothstep(1., .86, r) * smoothstep(.55, .9, r) * (.6 + .5 * n(u * 4. + f.z)); }
         else if (f.x < 4.5) { vec2 v = abs(u); a = exp(-r * 5.) + max(0., .09 / (v.x * 9. + .09) - .12) * max(0., 1. - v.y) + max(0., .09 / (v.y * 9. + .09) - .12) * max(0., 1. - v.x); a *= smoothstep(1., .5, r); }
+        else if (f.x > 5.5) { float w = abs(atan(u.y, u.x)); a = smoothstep(1., .9, r) * smoothstep(.45 + .24 * w, .97, r) * smoothstep(1.75, .3, w); k += a * a * .6; }
         else { a = smoothstep(1., .85, r); k = mix(k * .7, vec3(1.3), smoothstep(.4, .1, length(u - vec2(-.3, .35)))); }
         a *= c.a; if (a < .004) discard; gl_FragColor = vec4(k, 1.);\n#include <colorspace_fragment>\n gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - f.y)); }` });
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; esc.add(o); const V = [], C = new Map(), col = h => { if (!C.has(h)) C.set(h, new THREE.Color(h)); return C.get(h); }, az = (a, b) => a + Math.random() * (b - a);

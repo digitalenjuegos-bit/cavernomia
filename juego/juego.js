@@ -23,6 +23,8 @@ import { crearRed } from './red.js';
 import { leerLugar, tribu, puestos } from './tribus.js';
 import { crearEscena } from './escena.js';
 import { PERSONAJES, personaje, CINTAS } from './figuras.js';
+import { crearPortada } from './portada.js';
+import { crearCine } from './cine.js';
 
 const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const foto = p => new URL('./podio/cara-' + p + '.webp', import.meta.url).href, pon = (e, t) => { if (e.textContent !== t) e.textContent = t; };
@@ -38,12 +40,14 @@ $('cvPj').addEventListener('click', () => { $('cvPjCapa').hidden = false; }); $(
 const aplicarAjustes = () => { document.body.classList.toggle('cv-grande', !!prefs.grande); if (E3) E3.movimiento = prefs.movimiento; document.querySelectorAll('[data-tecla]').forEach(td => { td.textContent = rotulo(td.dataset.tecla); }); };
 const verAjustes = () => abrirAjustes($('cvAjCapa'), $('cvAjCard'), { volumen, ponerVolumen, probar: () => sonar.come() }); $('cvAj').addEventListener('click', verAjustes);
 
-/* Mientras se elige el nombre, un cavernícola de muestra recorre el valle (solo adorno) */
+/* Mientras se elige el nombre, la escena de la portada (juego/portada.js) se repite detrás de los botones: solo adorno */
 let E3 = null, m = null, portada = true, pausado = false, estabaEnPausa = false, ultimo = performance.now(), acum = 0;
-let demo = crearMundo({ N: 3, semilla: 'portada', zonas: 1 }); demo.irA(0); demo.yo.x = 4;
+const vitrina = crearPortada({ logo: document.querySelector('.cv-logo'), quien: () => elegido, movimiento: () => prefs.movimiento });
+const cine = crearCine({ logo: document.querySelector('.cv-logo'), movimiento: () => prefs.movimiento, mudo: estaMudo }); let tibio = 0;   /* con el tráiler puesto, el mundo 3D solo dibuja lo justo para quedar preparado */
 const escenaLista = crearEscena($('cvEscena')).then(e => { E3 = e; aplicarAjustes(); }).catch(e => { console.warn('Escena 3D no disponible:', e.message); });
-function cuadroPortada(now) { if (!portada) return; const dt = Math.min(0.05, (now - ultimo) / 1000); ultimo = now; if (E3 && !document.hidden) { const y = demo.yo, T = now / 1000; demo.herir = () => false; if (y.x > demo.nivel.totems[0].x - 4) demo.irA(0); y.vida = VIDA; const h = demo.nivel.suelos.some(s => y.x + 1.4 > s.x0 && y.x + 1.4 < s.x1 && Math.abs(s.y - y.y) < 0.3); demo.paso(dt, { x: 0.62, salta: !h && (y.suelo || (y.vy < 0 && !y.doble)), ataca: T % 1.4 < 0.1 }); demo.ev.splice(0).forEach(e => E3.evento(e, 0)); E3.render(demo, dt, { yo: { personaje: elegido, v: 0 }, gente: new Map() }); } requestAnimationFrame(cuadroPortada); }
-requestAnimationFrame(cuadroPortada); alCambiar(aplicarAjustes); aplicarAjustes();
+function cuadroPortada(now) { if (!portada) return; const dt = Math.min(0.05, (now - ultimo) / 1000); ultimo = now; cine.cuadro(); if (E3 && !document.hidden && (!cine.activo || tibio < 40)) { if (E3.esc.environment || !E3.foto) tibio++; vitrina.cuadro(E3, dt, now); if (cine.activo) document.querySelector('.cv-logo').classList.remove('cv-tiembla', 'cv-fuera'); } requestAnimationFrame(cuadroPortada); }
+window.__cvP = { get t() { return vitrina.t; }, get E3() { return E3; }, vitrina, cine };
+requestAnimationFrame(cuadroPortada); alCambiar(() => { aplicarAjustes(); cine.cambia(); }); aplicarAjustes();
 
 /* ══════════ Inicio (la base) y sala ══════════ */
 const sesion = await iniciarEvaluacion({ raiz: $('inicio'),
@@ -62,7 +66,7 @@ if (st.llave !== llave || st.N !== N || st.Z !== Z) Object.assign(st, { zona: 0,
 /* El arma del último jefe se estrena en la siguiente aventura individual, en este equipo. En la sala todos empiezan iguales */
 const CASA_ARMA = LS + 'arma', dueño = [sesion.estudiante.curso, sesion.estudiante.completo].join('|'), guardaArma = a => { try { localStorage.setItem(CASA_ARMA, JSON.stringify({ d: dueño, a })); } catch (e) {} };
 if (comun) st.extra = 0; else if (st.extra === undefined) { st.extra = 0; try { const v = JSON.parse(localStorage.getItem(CASA_ARMA) || '{}'); if (v.d === dueño && ARMAS[v.a] && v.a > 4) st.extra = v.a; } catch (e) {} }
-portada = false; $('portada').hidden = true; $('cvComoCapa').hidden = $('cvPjCapa').hidden = $('cvAjCapa').hidden = true; document.body.classList.remove('en-portada'); $('juego').hidden = false; $('cvFoto').src = foto(quien);
+portada = false; cine.fin(); vitrina.fin(E3); $('portada').hidden = true; $('cvComoCapa').hidden = $('cvPjCapa').hidden = $('cvAjCapa').hidden = true; document.body.classList.remove('en-portada'); $('juego').hidden = false; $('cvFoto').src = foto(quien);
 
 const horaSala = () => (sala.hora() - sala.inicio) / 1000;
 m = crearMundo({ N, semilla: llave, zonas: pideZ, nivel: dif, zona: st.zona, hechos: st.hechos, reloj: comun ? horaSala : null });
