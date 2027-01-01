@@ -16,6 +16,22 @@ function repartir(geo) {
     W.sort((a, b) => b[1] - a[1]); const L = W.slice(0, 4), s = L.reduce((q, w) => q + w[1], 0) || 1; L.forEach(([b, w], k) => { si[i * 4 + k] = b; sw[i * 4 + k] = w / s; }); }
   const g = geo.clone(); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); hechas.set(geo, g); return g;
 }
+/* Brazo o pierna de una sola malla (renovación V1.0): tres huesos sueltos que figuras.js coloca en cada cuadro.
+   cortes: alturas de las dos articulaciones · ancho: cuánto se mezclan · pivotes: alto de cada hueso de pie · lado -1: copia en espejo */
+const listas = new WeakMap();
+function repartirMiembro(geo, cortes, ancho, lado) {
+  let d = listas.get(geo); if (!d) listas.set(geo, d = {}); if (d[lado]) return d[lado];
+  const g = geo.clone(), p = g.attributes.position, n = p.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { const y = p.getY(i), b = ss(cortes[0] + ancho[0], cortes[0] - ancho[0], y), c = ss(cortes[1] + ancho[1], cortes[1] - ancho[1], y); si.set([0, 1, 2, 0], i * 4); sw.set([1 - b, b * (1 - c), b * c, 0], i * 4); }
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  if (lado < 0) { const q = g.attributes.normal; for (let i = 0; i < n; i++) { p.setX(i, -p.getX(i)); q.setX(i, -q.getX(i)); } const ix = g.index; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } }
+  return d[lado] = g;
+}
+export function crearMiembro(malla, { pivotes, cortes, ancho, lado }) {
+  const H = pivotes.map(y => { const b = new THREE.Bone(); b.position.y = y; b.updateMatrixWorld(true); return b; }), esq = new THREE.Skeleton(H), nada = new THREE.Matrix4(), g = new THREE.Group();
+  for (const o of malla.children) { const s = new THREE.SkinnedMesh(repartirMiembro(o.geometry, cortes, ancho, lado), o.material); s.castShadow = true; s.frustumCulled = false; s.bind(esq, nada); g.add(s); }
+  return { g, H, suelta() { esq.dispose(); } };
+}
 /* cuerpo: grupo del cuerpo · malla: modelo ya armado · caras: grupos que van pegados a la cabeza */
 export function crearEsqueleto(tipo, cuerpo, malla, caras) {
   const H = {}; for (const n of ORDEN) { const [pa, x, y, z] = HUESOS[n], b = H[n] = new THREE.Bone(); if (pa) { const q = HUESOS[pa]; b.position.set(x - q[1], y - q[2], z - q[3]); H[pa].add(b); } else b.position.set(x, y, z); }
