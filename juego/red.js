@@ -1,7 +1,7 @@
 /* La tribu en vivo. Cada estudiante mueve su cuerpo y manda dónde está y qué lanza; uno «manda» y además publica enemigos y jefe.
    Si quien manda se calla (cerró, perdió internet), otro toma su lugar solo. Datos: sala/arena/<tribu>/e y sala/arena/<tribu>/m/<lugar>:
    textos cortos que se pisan. Aquí no hay preguntas, aciertos ni notas. Sin red, cada quien sigue jugando solo. */
-import { TRONCO, DESCANSO, RITMO, GESTOS } from './mundo.js';
+import { POLEA, TRONCO, DESCANSO, RITMO, GESTOS } from './mundo.js';
 export const CADA = 180, QUIETO = 900, CALLA = 2000, AUSENTE = 5000;
 const r1 = n => +(+n || 0).toFixed(1), r2 = n => +(+n || 0).toFixed(2), N = Number, partir = (t, s) => (t ? t.split(s) : []);
 const TE = ['acaparador', 'preciosaurio', 'especulo', 'rodador', 'ladron', 'barrera', 'globo', 'freno', 'interes', 'mora'], AE = ['', 'lanza', 'corral', 'abre', 'aire', 'sopla'], ACC = ['entra', 'quieto', 'anda', 'embiste', 'choca', 'salta', 'onda', 'lanza', 'crece', 'lluvia', 'cae'], BALAS = ['saco', 'hueso', 'moneda', 'espina', 'nieve', 'fuego'];
@@ -19,7 +19,7 @@ export function escribirFoto(m, { yo, epoca, seq }) {
   const j = m.jefe;
   return [yo, epoca, seq, m.zona, m.salidos, m.malos.map(e => [e.id, TE.indexOf(e.tipo), r1(e.x), r1(e.y), r1(e.vx), e.dir > 0 ? 1 : 0, r1(e.hp), Math.max(0, AE.indexOf(e.acc)), ...(e.n || e.lento > 0 || e.quema ? [e.n || 0, (e.lento > 0 ? 1 : 0) + (e.quema ? 2 : 0)] : [])].join(',')).join(';'),
     j ? [r1(j.hp), j.max, r1(j.x), r1(j.y), j.dir, ACC.indexOf(j.acc), r2(j.t), j.s, r2(j.g), j.n].join(',') : '',
-    m.diario.map(q => q.k === 'bala' ? [q.n, 'b', BALAS.indexOf(q.tipo), q.x, q.y, q.vx, q.vy, q.g].join(',') : q.k === 'cae' ? [q.n, 'c', q.id, TE.indexOf(q.tipo), r1(q.x), r1(q.y), q.quien === 'yo' ? yo : q.quien, q.niv || 0].join(',') : [q.n, q.k === 'jefe' ? 'j' : 'v'].join(',')).join(';'), ...(m.nivel.tronco ? [[m.viga.a, m.viga.w, m.viga.s].map(r2).join(',')] : [])].join('|');
+    m.diario.map(q => q.k === 'bala' ? [q.n, 'b', BALAS.indexOf(q.tipo), q.x, q.y, q.vx, q.vy, q.g].join(',') : q.k === 'cae' ? [q.n, 'c', q.id, TE.indexOf(q.tipo), r1(q.x), r1(q.y), q.quien === 'yo' ? yo : q.quien, q.niv || 0].join(',') : [q.n, q.k === 'jefe' ? 'j' : 'v'].join(',')).join(';'), ...(m.nivel.tronco ? [[m.viga.a, m.viga.w, m.viga.s].map(r2).join(',')] : m.nivel.polea ? [[m.izada.h, m.izada.v, m.izada.s].map(r2).join(',')] : [])].join('|');
 }
 export function leerFoto(t) {
   const a = String(t || '').split('|'); if (a.length < 8) return null; const n = a.map(N); if (!Number.isFinite(n[0]) || !Number.isFinite(n[1]) || !Number.isFinite(n[2])) return null; const q = a[6] ? a[6].split(',').map(N) : null;
@@ -30,6 +30,7 @@ export function leerFoto(t) {
 function aplicarFoto(m, f, mem, yo) {
   if (f.zona > m.zona) { if (m.sinPlan(f.zona)) { m.pideZona = f.zona; return; }   /* llega con el registro de la tribu, por la misma vía que esta foto */ m.irA(f.zona); m.hechos = Math.max(m.hechos, 0); mem.lista = false; } if (f.zona < m.zona) return;
   if (m.nivel.tronco && f.viga && f.viga.length === 3 && f.viga.every(Number.isFinite)) { const [a, w, s] = f.viga, M = { a: Math.max(-TRONCO.maximo, Math.min(TRONCO.maximo, a)), w: Math.max(-TRONCO.tope, Math.min(TRONCO.tope, w)), s: Math.max(TRONCO.rocaMin, Math.min(TRONCO.rocaMax, s)) }; if (!m.viga.meta && !m.viga.sobre.has('yo')) Object.assign(m.viga, M); m.viga.meta = M; }
+  if (m.nivel.polea && f.viga && f.viga.length === 3 && f.viga.every(Number.isFinite)) { const [h, v, s] = f.viga, M = { h: Math.max(0, Math.min(POLEA.recorrido, h)), v: Math.max(-POLEA.vel, Math.min(POLEA.vel, v)), s: Math.max(-POLEA.mesa, Math.min(POLEA.lejos, s)) }; if (!m.izada.meta && !m.izada.encima.has('yo')) Object.assign(m.izada, M); m.izada.meta = M; }
   m.salidos = Math.max(m.salidos, f.salidos); const ya = new Map(m.malos.map(e => [e.id, e]));
   m.malos = f.malos.map(q => { const e = ya.get(q.id); if (!e) return { ...q, tx: q.x, ty: q.y, t: 0, toque: 0 }; if (q.hp < e.hp) e.toque = 0.12; Object.assign(e, { tx: q.x, ty: q.y, vx: q.vx, dir: q.dir, hp: q.hp, acc: q.acc, n: q.n, lento: q.lento, quema: q.quema }); return e; });
   if (f.jefe) { const j = m.jefe; if (!j) { m.jefe = { ...f.jefe, tx: f.jefe.x, ty: f.jefe.y, tg: f.jefe.g, vy: 0, toque: 0 }; m.ev.push({ k: 'jefe', i: m.nivel.i }); }
@@ -74,7 +75,7 @@ export function crearRed({ tribu, yo, mundo: m, oir, guardar, reservar = null, a
       if (manda === yo) ser('manda'); else if (t - oida > (manda < 0 ? 900 : CALLA) + 600 * orden && abierta) { epoca++; seq = 0; ser('manda'); oida = t; }
       registrar(t);
       if (t - envio >= CADA) { const s = escribirMio(m, 0); if (s !== txt || t - envio > QUIETO) { if (mandar('m/' + yo, escribirMio(m, ++sello))) { txt = s; envio = t; } } }
-      if (m.modo === 'manda' && t - envioM >= (m.malos.length || m.jefe || (m.nivel.tronco && (m.viga.sobre.size || Math.abs(m.viga.w) > 0.02)) ? CADA : QUIETO)) { if (mandar('e', escribirFoto(m, { yo, epoca, seq: seq + 1 }))) { seq++; envioM = t; } }
+      if (m.modo === 'manda' && t - envioM >= (m.malos.length || m.jefe || (m.nivel.tronco && (m.viga.sobre.size || Math.abs(m.viga.w) > 0.02)) || (m.nivel.polea && (m.izada.encima.size || Math.abs(m.izada.v) > 0.02)) ? CADA : QUIETO)) { if (mandar('e', escribirFoto(m, { yo, epoca, seq: seq + 1 }))) { seq++; envioM = t; } }
     },
     /* Al ganar: una última foto para que todos vean caer al jefe */
     ultima() { if (m.modo === 'manda') { vuelo = 0; mandar('e', escribirFoto(m, { yo, epoca, seq: ++seq })); } mandar('m/' + yo, escribirMio(m, ++sello)); },
