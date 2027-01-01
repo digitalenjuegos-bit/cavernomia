@@ -22,8 +22,10 @@ export const faseFeria = min => (!min ? 16 : min < 20 ? 12 : min < 30 ? 15 : 20)
 export const MERCADO_FASES = 1.5, RIO = 2, mercadoDe = (dura, Z) => (Z >= 4 ? faseFeria(Math.round(dura / 60)) * MERCADO_FASES : 0);
 /* La aldea congelada (Cueva de la Recesión): segundos que se le reservan, según la duración; solo = quien juega sin tribu hace las seis entregas. La Cueva solo sale con 5 zonas y es la cuarta */
 export const CUEVA = 3, aldeaDe = (dura, Z, solo = false) => { const min = Math.round(dura / 60), k = min < 20 ? 0 : min < 30 ? 1 : min < 40 ? 2 : 3; return Z < 5 ? 0 : (solo ? [60, 90, 130, 115] : [40, 50, 75, 100])[k]; };
+/* El préstamo del volcán: el Volcán es siempre la última zona a partir de tres */
+export const deudaDe = (dura, Z) => { const min = Math.round(dura / 60); return Z < 3 ? 0 : min < 20 ? 35 : min < 30 ? 50 : min < 40 ? 70 : 100; };
 /* Lo que cuestan los retos que faltan al entrar en la zona z, y lo que ya se gastó en los de antes */
-export const retosDesde = (dura, Z, z, solo = false) => (z <= RIO ? mercadoDe(dura, Z) : 0) + (z <= CUEVA ? aldeaDe(dura, Z, solo) : 0), retosAntes = (dura, Z, z, solo = false) => retosDesde(dura, Z, 0, solo) - retosDesde(dura, Z, z, solo);
+export const retosDesde = (dura, Z, z, solo = false) => (z <= RIO ? mercadoDe(dura, Z) : 0) + (z <= CUEVA ? aldeaDe(dura, Z, solo) : 0) + (z < Z ? deudaDe(dura, Z) : 0), retosAntes = (dura, Z, z, solo = false) => retosDesde(dura, Z, 0, solo) - retosDesde(dura, Z, z, solo);
 const reparto = (N, Z) => Array.from({ length: Z }, (_, i) => Math.floor(N / Z) + (i < N % Z ? 1 : 0));
 export const zonasDe = (N, pide, min) => Math.max(1, Math.min(5, N, Number(pide) || zonasPorTiempo(min)));
 /* Segundos de robot de una zona con n tramos antes de cada tótem (las dos primeras llevan un reto: su primer tótem tiene 2 como mínimo) */
@@ -48,7 +50,7 @@ export function reserva(pendientes, lectura = null) {
 export const tocaConsejo = (queda, pendientes, lectura) => pendientes > 0 && queda <= reserva(pendientes, lectura);
 
 /* Cuánto necesita como mínimo un perfil: sus preguntas y el recorrido más corto. Se fija antes de simular */
-export const minimo = (N, Z, perfil = 'medio') => { const p = PERFILES[perfil]; return N * p.pregunta + p.recorrido * reparto(N, Z).reduce((a, t) => a + robotZona(t, 1), 0) + (Z >= 4 ? faseFeria(15) * MERCADO_FASES : 0) + aldeaDe(900, Z); };
+export const minimo = (N, Z, perfil = 'medio') => { const p = PERFILES[perfil]; return N * p.pregunta + p.recorrido * reparto(N, Z).reduce((a, t) => a + robotZona(t, 1), 0) + (Z >= 4 ? faseFeria(15) * MERCADO_FASES : 0) + aldeaDe(900, Z) + deudaDe(900, Z); };
 export const viable = (min, N, Z, perfil = 'medio') => minimo(N, Z, perfil) <= segundosDe(min);
 
 /* Para el panel docente: lo que se espera de la partida y el aviso si no alcanza. Nunca cambia lo que eligió el docente */
