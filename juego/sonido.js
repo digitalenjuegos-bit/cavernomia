@@ -24,24 +24,28 @@ function tono(f, dur, { tipo = 'sine', vol = 0.15, a = 0, fin = null, mus = fals
   o.connect(g).connect(mus ? salidaSonido().a : efectos(c)); o.start(t); o.stop(t + dur + 0.02);
 }
 /* Música de fondo: un bucle alegre y suave, más rápido en las etapas altas */
-let musicaT = null, paso = 0, tempo = 260;
+let musicaT = null, paso = 0;
 /* Una melodía por zona (0 = silencio), con su bajo, su timbre y su paso */
-const TEMAS = [
-  { m: [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 659, 587], b: [131, 131, 175, 175, 147, 147, 196, 196], o: 'triangle', t: 260 },
-  { m: [440, 0, 523, 587, 0, 659, 587, 523, 440, 0, 392, 440, 523, 0, 440, 0], b: [110, 165, 110, 165, 98, 147, 110, 165], o: 'triangle', t: 230 },
-  { m: [587, 740, 880, 740, 988, 880, 740, 587, 659, 784, 988, 784, 1109, 988, 784, 659], b: [147, 147, 147, 220, 165, 165, 220, 220], o: 'sine', t: 215 },
-  { m: [988, 0, 0, 784, 0, 740, 0, 0, 880, 0, 0, 740, 0, 659, 0, 0], b: [82, 82, 98, 98, 110, 110, 123, 123], o: 'sine', t: 275 },
-  { m: [330, 330, 392, 330, 466, 440, 392, 330, 330, 330, 392, 494, 466, 392, 349, 311], b: [82, 82, 82, 87, 82, 82, 98, 87], o: 'triangle', t: 195 }];
-let tenso = false, tema = TEMAS[0];
-const MEL_T = [440, 523, 659, 523, 440, 523, 698, 523, 415, 494, 659, 494, 415, 494, 622, 494];   /* últimos metros: en menor y más rápida */
-export function musica(on, etapa = 0, final = false, noche = false) {
-  tenso = final || noche; tema = TEMAS[Math.floor(etapa / 2) % 5]; tempo = final ? 135 : tema.t;
-  if (!on) { clearTimeout(musicaT); musicaT = null; return; }
+const TEMAS = [   /* por identidad: Valle, Selva, Río, Cueva, Volcán. p = percusión: 1 madera, 2 tambor, 3 tambor hondo; j = tono de su jefe */
+  { m: [523, 0, 784, 659, 587, 0, 880, 698, 523, 659, 784, 0, 988, 784, 659, 587], b: [131, 131, 175, 175, 147, 147, 196, 196], o: 'triangle', t: 275, p: [1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0], j: 1 },
+  { m: [440, 0, 523, 587, 0, 659, 587, 523, 440, 0, 392, 440, 523, 0, 440, 0], b: [110, 165, 110, 165, 98, 147, 110, 165], o: 'triangle', t: 230, p: [2, 0, 1, 2, 0, 1, 2, 0, 2, 0, 1, 2, 0, 2, 1, 1], j: 0.94 },
+  { m: [587, 740, 880, 740, 988, 880, 740, 587, 659, 784, 988, 784, 1109, 988, 784, 659], b: [147, 147, 147, 220, 165, 165, 220, 220], o: 'sine', t: 215, p: [2, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2, 1, 1, 1], j: 1.06 },
+  { m: [988, 0, 0, 784, 0, 740, 0, 0, 880, 0, 0, 740, 0, 659, 0, 0], b: [82, 82, 98, 98, 110, 110, 123, 123], o: 'sine', t: 300, p: [], j: 0.89 },
+  { m: [330, 330, 392, 330, 466, 440, 392, 330, 330, 330, 392, 494, 466, 392, 349, 311], b: [82, 82, 82, 87, 82, 82, 98, 87], o: 'triangle', t: 195, p: [3, 0, 0, 3, 3, 0, 2, 0, 3, 0, 0, 3, 3, 0, 2, 2], j: 0.84 }];
+let tenso = false, tema = TEMAS[0], pide = TEMAS[0], sube = 1;
+const MEL_T = [440, 523, 659, 523, 440, 523, 698, 523, 415, 494, 659, 494, 415, 494, 622, 494];   /* con el jefe: en menor y más rápida, en el tono de su zona */
+const golpeP = q => (q === 1 ? tono(920, 0.045, { mus: true, tipo: 'triangle', vol: 0.03, fin: 700 }) : q === 2 ? tono(170, 0.12, { mus: true, tipo: 'sine', vol: 0.07, fin: 80 }) : tono(96, 0.22, { mus: true, tipo: 'sine', vol: 0.11, fin: 42 }));
+/* zona = identidad del tema (nivel.i), nunca su posición. Hay un solo reloj: las pistas no se montan. El tema cambia al empezar un compás y entra poco a poco */
+export function musica(on, zona = 0, final = false) {
+  pide = TEMAS[zona] || TEMAS[0]; if (!musicaT || final !== tenso) { tenso = final; tema = pide; sube = Math.min(sube, 0.45); }
+  if (!on) { clearTimeout(musicaT); musicaT = null; sube = 0.2; return; }
   if (musicaT) return;
-  const tic = () => { if (!mudo) { const f = (tenso ? MEL_T : tema.m)[paso % 16]; if (f) tono(f, tenso ? 0.16 : 0.2, { mus: true, tipo: tenso ? 'triangle' : tema.o, vol: tenso ? 0.04 : 0.025 }); if (paso % 2 === 0) tono(tema.b[(paso / 2) % 8], 0.3, { mus: true, tipo: 'sine', vol: 0.05 }); }
-    paso++; musicaT = setTimeout(tic, tempo); };
+  const tic = () => { if (pide !== tema && paso % 4 === 0) { tema = pide; sube = 0.3; } sube = Math.min(1, sube + 0.09);
+    if (!mudo) { const f = (tenso ? MEL_T : tema.m)[paso % 16]; if (f) tono(tenso ? f * tema.j : f, tenso ? 0.16 : 0.2, { mus: true, tipo: tenso ? 'triangle' : tema.o, vol: (tenso ? 0.04 : 0.025) * sube }); if (paso % 2 === 0) tono(tema.b[(paso / 2) % 8], 0.3, { mus: true, tipo: 'sine', vol: 0.05 * sube }); const q = tenso ? [3, 0, 2, 0][paso % 4] : tema.p[paso % 16]; if (q) golpeP(q); }
+    paso++; musicaT = setTimeout(tic, tenso ? 135 : tema.t); };
   tic();
 }
+export const musicaAhora = () => ({ zona: TEMAS.indexOf(tema), tenso, suena: !!musicaT, paso });
 export const sonar = {
   hito() { [659, 880, 1175, 1568].forEach((f, i) => tono(f, 0.12, { tipo: 'square', vol: 0.05, a: i * 0.06 })); },
   salto() { tono(330, 0.14, { tipo: 'square', vol: 0.05, fin: 660 }); },
@@ -91,4 +95,12 @@ Object.assign(sonar, {
   rugido() { tono(95, 1.1, { tipo: 'sawtooth', vol: 0.14, fin: 48 }); tono(143, 1, { tipo: 'square', vol: 0.05, fin: 60, a: 0.05 }); soplo(1.1, { vol: 0.35, de: 500, a: 120, q: 0.7 }); }, cae() { tono(70, 0.5, { tipo: 'sawtooth', vol: 0.12, fin: 34 }); soplo(0.5, { vol: 0.35, de: 420, a: 90, q: 0.6 }); },
   tambor(k = 0) { tono([98, 131, 110, 147][k % 4], 0.22, { vol: 0.24, fin: 50 }); }, puerta() { soplo(0.9, { vol: 0.25, de: 260, a: 110, q: 0.7 }); }, chorro() { soplo(0.5, { vol: 0.22, de: 700, a: 2600, q: 0.8 }); }, bala() { tono(240, 0.12, { tipo: 'triangle', vol: 0.05, fin: 420 }); },
   vence() { [392, 523, 659, 784, 659, 784, 1047].forEach((f, i) => { tono(f, 0.2, { tipo: 'triangle', vol: 0.13, a: i * 0.12 }); tono(f / 2, 0.2, { tipo: 'square', vol: 0.03, a: i * 0.12 }); }); [0, 0.24, 0.48, 0.72].forEach(() => {}); }
+  ,
+  /* objetos y retos: cada acción con su propio sonido, todos suaves */
+  liana() { soplo(0.14, { vol: 0.14, de: 500, a: 1300 }); tono(220, 0.16, { tipo: 'triangle', vol: 0.07, fin: 300 }); }, sueltaLiana(bien) { soplo(0.22, { vol: 0.13, de: 700, a: 2400 }); if (bien) tono(587, 0.16, { tipo: 'triangle', vol: 0.07, fin: 988 }); },
+  madera() { tono(210, 0.09, { tipo: 'triangle', vol: 0.12, fin: 120 }); tono(640, 0.05, { tipo: 'triangle', vol: 0.05, a: 0.02, fin: 420 }); }, cuerda() { [0, 0.07, 0.14].forEach((a, i) => tono(300 + i * 40, 0.05, { tipo: 'triangle', vol: 0.045, a, fin: 240 })); },
+  moneda() { tono(1319, 0.07, { tipo: 'triangle', vol: 0.06 }); tono(1760, 0.16, { tipo: 'triangle', vol: 0.06, a: 0.06 }); }, entrega() { tono(523, 0.09, { tipo: 'triangle', vol: 0.09 }); tono(784, 0.16, { tipo: 'triangle', vol: 0.09, a: 0.08 }); },
+  salda() { tono(1319, 0.08, { tipo: 'triangle', vol: 0.05 }); [392, 523, 659].forEach((f, i) => tono(f, 0.18, { tipo: 'triangle', vol: 0.09, a: 0.08 + i * 0.09 })); }
 });
+/* el mismo efecto no se repite antes de 70 ms: así no se amontona ni sube de volumen cuando actúan varios a la vez */
+{ const U = {}; for (const n of Object.keys(sonar)) { const f = sonar[n]; sonar[n] = function (...a) { const t = performance.now(); if (t - (U[n] || -1e3) < 70) return; U[n] = t; return f.apply(sonar, a); }; } }

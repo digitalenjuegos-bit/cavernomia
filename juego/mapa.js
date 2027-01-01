@@ -1,0 +1,25 @@
+/* Mapa de expedición: un pergamino dibujado en SVG que aparece mientras cae el jefe, en la espera que ya existía. No suma tiempo ni usa la red.
+   Es personal: muestra lo que recorrió este estudiante, nunca notas, errores ni puestos. Sale de las zonas reales de la partida. */
+const LUGAR = [[92, 232], [232, 118], [392, 226], [548, 112], [706, 196]];   /* dónde está cada región, por identidad: Valle, Selva, Río, Cueva, Volcán */
+export const RELATO = ['La tribu aprendió a elegir con lo poco que había.', 'Un guardián controla el paso de la selva.', 'Río abajo, los comerciantes suben sus precios.', 'Una aldea helada dejó de producir.', 'En el volcán, la tribu decide cómo financiar su avance.'];
+const DIB = [
+  '<path d="M-58 22q30-34 58-12 30-26 58 12z" fill="#d9a441"/><path d="M-58 24q40-16 116 0v10h-116z" fill="#b9802f"/><g stroke="#7a5320" stroke-width="3" stroke-linecap="round" fill="none"><path d="M-30 12v-16M-30 2q-8-2-8-9M-30 4q8-2 8-8M26 10v-14M26 2q7-2 7-7"/></g><path d="M-6 14l9-15 10 15z" fill="#8d5a2b"/>',
+  '<path d="M-56 30q56-20 112 0v6h-112z" fill="#5d7a34"/><g fill="#3f7a3a"><path d="M-34 8q-22-6-20-22 20-4 24 12 2-20 22-18 2 18-18 24z"/><path d="M18 2q-24-4-22-24 20-4 26 14 4-20 24-16 2 20-22 26z"/></g><g stroke="#6b4a26" stroke-width="6" stroke-linecap="round"><path d="M-30 26v-22M20 26v-26"/></g>',
+  '<path d="M-60 10q60-30 120 0v26h-120z" fill="#9c8446"/><path d="M-20-10q34 10 10 24t22 24h-46q-20-14 2-26t-6-20z" fill="#3f93ad"/><path d="M-10 4q12 4 2 10M0 22q12 4 20 10" stroke="#d8eef0" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 6h24l-4 9h-16z" fill="#7a4a22"/><path d="M38 6v-18l13 14z" fill="#f0dfb4"/>',
+  '<path d="M-58 32L-30-14-14 6 6-30 34 8 42-2 60 32z" fill="#8fa9bd"/><path d="M-30-14l9 11-8-1-7 6zM6-30l11 15-9-2-8 7z" fill="#f4f8fa"/><path d="M-8 32q0-24 16-24t16 24z" fill="#33475c"/><path d="M-2 14l3 9 3-9M10 10l3 11 3-11" fill="#dcecf3"/>',
+  '<path d="M-56 32L-14-22h26L58 32z" fill="#5e4038"/><path d="M-14-22q12 8 26 0l6 12-8 8 4 16-10-6-4 24-8-26-8 6 2-20z" fill="#e0602c"/><path d="M-6-28q-12-10 0-18 2-12 14-8 12 4 6 14 2 10-10 12z" fill="#8a7468" opacity=".75"/>'];
+const MARCO = '<path d="M14 24q30-12 90-8 120 8 240-4 130-8 260 4 90 6 176-4 12 70 6 150 4 80-4 158-110 10-210 2-120-8-240 4-150 8-312-4-10-80-4-150-8-80-2-148z" fill="#ecd6a2" stroke="#8a5f2c" stroke-width="5"/><path d="M26 40q100-10 200-4M560 306q110 8 208-2M30 190q-4 60 2 110" stroke="#c9a566" stroke-width="3" fill="none" opacity=".7"/>';
+/* lista = identidad de cada zona en orden; hechas = cuántas quedaron atrás; sigue = posición a la que se va */
+export function dibujaMapa(lista, sigue, { nombres, cara }) {
+  const en = new Map(lista.map((i, k) => [i, k])), P = lista.map(i => LUGAR[i]), tramo = (a, b) => `M${a[0]} ${a[1] + 34}Q${(a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.25} ${(a[1] + b[1]) / 2 + 70} ${b[0]} ${b[1] + 34}`;
+  const camino = P.slice(1).map((p, k) => `<path d="${tramo(P[k], p)}" fill="none" stroke="${k < sigue ? '#8a4b1f' : '#b99a63'}" stroke-width="${k < sigue ? 7 : 5}" stroke-dasharray="${k < sigue ? '13 9' : '4 11'}" stroke-linecap="round"/>`).join('');
+  const sitio = LUGAR.map((p, i) => { const k = en.get(i), va = k !== undefined; return `<g transform="translate(${p[0]} ${p[1]})"${va ? '' : ' opacity=".26"'}>${DIB[i]}${va && k < sigue ? '<path d="M40 30v-40" stroke="#5a3a1a" stroke-width="4" stroke-linecap="round"/><path d="M42-10l26 8-26 10z" fill="#b5382a"/>' : ''}${va ? `<text y="62" text-anchor="middle" class="${k === sigue ? 'va' : ''}">${nombres[i]}</text>` : ''}</g>`; }).join('');
+  const b = P[sigue];
+  return `<svg viewBox="0 0 800 340" role="presentation">${MARCO}${camino}${sitio}<g class="quien" transform="translate(${b[0]} ${b[1] + 34})"><path d="M0 2l-9-14h18z" fill="#4a2a14"/><rect x="-25" y="-62" width="50" height="50" rx="14" fill="#fff3d4" stroke="#4a2a14" stroke-width="4"/><image href="${cara}" x="-22" y="-59" width="44" height="44"/></g></svg><p>${RELATO[lista[sigue]]}</p>`;
+}
+/* el personaje camina por la misma curva del sendero */
+const camina = (a, b) => Array.from({ length: 13 }, (_, k) => { const t = k / 12, u = 1 - t, mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.25, my = (a[1] + b[1]) / 2 + 70; return { transform: `translate(${(u * u * a[0] + 2 * u * t * mx + t * t * b[0]).toFixed(1)}px,${(u * u * (a[1] + 34) + 2 * u * t * my + t * t * (b[1] + 34) - Math.abs(Math.sin(t * 15)) * 5).toFixed(1)}px)` }; });
+export function crearMapa(caja) {
+  const quita = () => { caja.classList.remove('on'); clearTimeout(quita.t); quita.t = setTimeout(() => { caja.textContent = ''; }, 400); };
+  return { muestra(lista, sigue, o) { clearTimeout(quita.t); caja.innerHTML = dibujaMapa(lista, sigue, o); caja.classList.add('on'); const g = caja.querySelector('.quien'); if (!o.quieto && sigue > 0 && g.animate) g.animate(camina(LUGAR[lista[sigue - 1]], LUGAR[lista[sigue]]), { duration: 1150, delay: 200, fill: 'backwards', easing: 'ease-in-out' }); }, quita, get visible() { return caja.classList.contains('on'); } };
+}
