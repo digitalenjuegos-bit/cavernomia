@@ -80,6 +80,11 @@ export const troncoY = (P, a, x) => { const d = x - P.x, fin = TRONCO.largo * Ma
    La cesta se empuja caminando y solo pasa a la B, que entonces baja. Si todos se van, todo vuelve despacio a su sitio: la cesta nunca se pierde. Todo lo ajustable está aquí */
 export const POLEA = { lejos: 4.2, ancho: 3.4, mesa: 2.2, recorrido: 5, piso: 0.2, vel: 1.9, acel: 2.4, freno: 2.2, igual: 0.35, persona: 1, cesta: 2, cestaR: 0.5, empuje: 2.4, pasa: 2.3, peldano: 0.4, vuelve: 6, despacio: 0.9, corrige: 1.6 };
 export const poleaY = (P, h, lado) => P.y + POLEA.piso + (lado ? POLEA.recorrido - h : h);
+/* ══════════ La aldea congelada ══════════  (Cueva de la Recesión) Tres talleres listos para trabajar, pero sin pedidos: falta demanda, no máquinas ni leña.
+   Cada aldeano entrega su pedido, su taller produce enseguida y el producto vuelve a quien lo pidió. mask = lo que ya ocurrió: bits 0 a 2, pedido recibido en el taller; bits 3 a 5, producto entregado.
+   Solo suma, así que dos personas a la vez nunca chocan. Lo que alguien lleva en la mano (0 a 2 pedido, 3 a 5 producto) viaja con esa persona: si se desconecta o se va, vuelve a su sitio */
+export const PEDIDOS = [{ nombre: 'herramientas', de: 'El taller de herramientas' }, { nombre: 'alimentos', de: 'El taller de alimentos' }, { nombre: 'ropa de abrigo', de: 'El taller de ropa' }], FABRICA = 0.7, AYUDA = 2;
+export const ALDEA_IDEA = 'Los talleres pueden producir, pero nadie les hace pedidos. Lleva el pedido de cada aldeano a su taller y vuelve con el producto.', ALDEA_FIN = 'Cuando aumenta la demanda de bienes, las empresas pueden recuperar producción y empleo.';
 const cuenta = k => (k & 1) + (k >> 1 & 1) + (k >> 2 & 1);
 export const CRUJE = 0.8, VUELVE = 3.4, LARGO_T = 5.4;
 export const colgadoEn = (p, t) => { const a = 0.74 * Math.sin(1.55 * t + p.f); return { a, x: p.x + LARGO_T * Math.sin(a), y: p.y + 7 - LARGO_T * Math.cos(a) }; };
@@ -173,6 +178,11 @@ export function crearNivel(i, totems, desde, semilla, tam = 0) {
   let polea = null;
   tramos.polea = () => { const a = x, y0 = y; suelo(24); const px = a + 12.5, Y = y0 + POLEA.piso + POLEA.recorrido / 2, w = POLEA.ancho / 2; repisa(px - POLEA.mesa, px + POLEA.mesa, Y); polea = { x0: a, x1: x, y: y0, mesa: Y, x: px, cima: { x0: px - 7.6, x1: px - 3.2, y: y0 + 9.6 } }; repisa(polea.cima.x0, polea.cima.x1, polea.cima.y, { alto: true }); for (const k of [0, 1]) { const c = px + (k ? 1 : -1) * POLEA.lejos; R.push({ x0: c - w, x1: c + w, y: Y, polea: k + 1 }); }
     [1, 2.2, 3.4].forEach(d => fruta(polea.cima.x0 + d, polea.cima.y + 1)); fruta(px + POLEA.lejos, y0 + 1); fruta(px + 9, y0 + 1.1); };
+  /* La aldea: abajo, el camino de siempre, llano, con los tres talleres. Arriba, los aldeanos. En las sesiones cortas va más apretada; en las largas, más separada (sale del tamaño de la zona, que se fija antes de entrar) */
+  let aldea = null;
+  tramos.aldea = () => { const a = x, y0 = y, K = tam && tam <= 2 ? 1 : tam > 5 ? 1.35 : 1.15, en = d => a + d * K, r = (d, w, h, mas) => repisa(en(d) - w / 2, en(d) + w / 2, y0 + h, mas); suelo(33 * K);
+    const corta = tam && tam <= 2; r(10.6, 3.6, 2.5); if (!corta) r(5.2, 4.6, 4.9); r(15.6, 4.4, 4.9); r(21.6, 3.6, 2.5); if (!corta) r(27, 4.6, 4.9); r(21.4, 4, 7.4, { aldea: true, no: true });
+    aldea = { x0: a, x1: x, y: y0, talleres: [5.6, 16.4, 27.4].map(d => ({ x: en(d), y: y0 })), corta: !!corta, gente: corta ? [{ x: en(10.6) + 0.2, y: y0 + 2.5 }, { x: en(21.6) + 0.2, y: y0 + 2.5 }, { x: en(15.6), y: y0 + 4.9 }] : [{ x: en(15.6) + 0.5, y: y0 + 4.9 }, { x: en(27) + 0.6, y: y0 + 4.9 }, { x: en(5.2) - 0.6, y: y0 + 4.9 }], premio: [-1.3, -0.45, 0.45, 1.3].map((d, k) => ({ x: en(21.4) + d, y: y0 + 8.4, t: k })) }; };
   const PROPIA = ['tambor', 'colgado', 'marea', 'hielo', 'fuego'][i];
   const MENU = [['llano', 'gradas', 'hueco', 'repisas', 'puente'], ['repisas', 'puente', 'gradas', 'llano', 'puente'], ['chorro', 'puente', 'hueco', 'repisas', 'chorro'], ['caidas', 'gradas', 'puente', 'repisas', 'caidas'], ['puente', 'caidas', 'chorro', 'hueco', 'gradas']][i].concat(i === 1 ? [] : PROPIA);
   if (tam > 2) MENU.push('torre', 'copas', 'islas', 'terraza');
@@ -180,18 +190,18 @@ export function crearNivel(i, totems, desde, semilla, tam = 0) {
   const largo = tam || (totems <= 1 ? 4 : totems === 2 ? 3 : 2);   /* tramos antes de cada tótem: con pocas preguntas, más recorrido entre ellas */
   let veces = 0, calma = [0, 0];
   for (let k = 0; k < totems; k++) {
-    const solaL = i < 3 && !k && totems < 2, van = solaL ? Math.max(3, largo) : tam && !k && i < 3 ? Math.max(2, largo) : largo;   /* los retos del taller, del puente y del mercado siempre caben */
-    for (let q = 0; q < van; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo || (tam > 2 && n === antes)); antes = ultimo; if (!k && !q) n = PROPIA; else if (i === 1 && !k && q === 1) n = 'paso'; else if (i === 1 && !liana && (k ? !q : q === 2)) n = 'liana'; else if (i === 0 && !k && q === 1) n = 'taller'; else if (i === 0 && !tronco && (k ? !q : q === 2)) n = 'tronco'; else if (i === 2 && !k && q === 1) n = 'feria'; else if (i === 2 && !polea && (k ? !q : q === 2)) n = 'polea'; else if (k === totems - 1 && q === van - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
+    const solaL = i < 3 && !k && totems < 2, van = solaL ? Math.max(3, largo) : tam && !k && i < 4 ? Math.max(2, largo) : largo;   /* los retos del taller, del puente y del mercado siempre caben */
+    for (let q = 0; q < van; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo || (tam > 2 && n === antes)); antes = ultimo; if (!k && !q) n = PROPIA; else if (i === 1 && !k && q === 1) n = 'paso'; else if (i === 1 && !liana && (k ? !q : q === 2)) n = 'liana'; else if (i === 0 && !k && q === 1) n = 'taller'; else if (i === 0 && !tronco && (k ? !q : q === 2)) n = 'tronco'; else if (i === 2 && !k && q === 1) n = 'feria'; else if (i === 3 && !k && q === 1) n = 'aldea'; else if (i === 2 && !polea && (k ? !q : q === 2)) n = 'polea'; else if (k === totems - 1 && q === van - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
     y = 0; const a = x; suelo(9); T.push({ k: desde + k, x: a + 3.5, y, puerta: a + 7 });
   }
   suelo(3); const arena = { x0: x, x1: x + 25, y }; suelo(25); repisa(arena.x0 + 4.2, arena.x0 + 8.2, y + 3); repisa(arena.x1 - 8.2, arena.x1 - 4.2, y + 3);
-  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]).concat(paso ? [paso.borde - 4, paso.borde - 2.4, paso.borde - 0.8, paso.otro + 1] : [], taller ? [11, 13, 15, 17, 19, 20.5].map(d => taller.x0 + d) : [], feria ? Array.from({ length: 15 }, (_, k) => feria.x0 + k * 2.7) : []), feria ? [feria.x0, feria.x1] : null);
+  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]).concat(paso ? [paso.borde - 4, paso.borde - 2.4, paso.borde - 0.8, paso.otro + 1] : [], taller ? [11, 13, 15, 17, 19, 20.5].map(d => taller.x0 + d) : [], feria ? Array.from({ length: 15 }, (_, k) => feria.x0 + k * 2.7) : [], aldea ? Array.from({ length: 18 }, (_, k) => aldea.x0 + (aldea.x1 - aldea.x0) * k / 17) : []), feria ? [feria.x0, feria.x1] : aldea ? [aldea.x0, aldea.x1] : null);
   /* Pintura rupestre: una por zona, opcional y en alto (pide doble salto). Usa su propio azar para no alterar el resto del nivel */
   const rp = azarDe(semilla + '|pintura|' + i), lejos = p => p > 14 && p < arena.x0 - 6 && !T.some(t => p > t.x - 4 && p < t.puerta + 3) && !C.some(c => Math.abs(c.x - p) < 1.6) && !O.some(o => Math.abs(o.x - p) < (o.que === 'colgado' ? 5 : 2));
-  const sitios = [...R.filter(p => !p.amp && !p.sube && !p.hielo && !p.atajo && p.y <= 2.6).map(p => ({ x: (p.x0 + p.x1) / 2, y: p.y })), ...S.filter(s => s.y <= 1.5 && s.x1 - s.x0 > 4).map(s => ({ x: (s.x0 + s.x1) / 2, y: s.y }))].filter(q => lejos(q.x) && !(tronco && q.x > tronco.x0 && q.x < tronco.x1) && !(polea && q.x > polea.x0 && q.x < polea.x1) && !(taller && q.x > taller.x0 - 1 && q.x < taller.x1 + 1) && !(feria && q.x > feria.x0 - 1 && q.x < feria.x1 + 1)), q0 = sitios.length ? sitios[Math.floor(rp() * sitios.length)] : { x: arena.x0 - 3, y: 0 };
+  const sitios = [...R.filter(p => !p.amp && !p.sube && !p.hielo && !p.atajo && p.y <= 2.6).map(p => ({ x: (p.x0 + p.x1) / 2, y: p.y })), ...S.filter(s => s.y <= 1.5 && s.x1 - s.x0 > 4).map(s => ({ x: (s.x0 + s.x1) / 2, y: s.y }))].filter(q => lejos(q.x) && !(tronco && q.x > tronco.x0 && q.x < tronco.x1) && !(aldea && q.x > aldea.x0 - 1 && q.x < aldea.x1 + 1) && !(polea && q.x > polea.x0 && q.x < polea.x1) && !(taller && q.x > taller.x0 - 1 && q.x < taller.x1 + 1) && !(feria && q.x > feria.x0 - 1 && q.x < feria.x1 + 1)), q0 = sitios.length ? sitios[Math.floor(rp() * sitios.length)] : { x: arena.x0 - 3, y: 0 };
   const pintura = paso ? { x: paso.alta.x, y: +(paso.alta.y + 5.3).toFixed(2), base: paso.alta.y } : { x: +q0.x.toFixed(2), y: +(q0.y + 5.3).toFixed(2), base: q0.y };
   E.sort((a, b) => a.x - b.x).forEach((e, n) => { e.id = n; }); F.forEach((f, n) => { f.id = n; });
-  return { i, tam, suelos: S, repisas: R, totems: T, malos: E, frutas: F, chorros: G, caidas: C, obst: O, calma, paso, taller, feria, liana, tronco, polea, pintura, arena, inicio: { x: 1, y: 0 }, largo: x };
+  return { i, tam, suelos: S, repisas: R, totems: T, malos: E, frutas: F, chorros: G, caidas: C, obst: O, calma, paso, taller, feria, liana, tronco, polea, aldea, pintura, arena, inicio: { x: 1, y: 0 }, largo: x };
 }
 export const crearNiveles = (N, pide, semilla, tramos = null) => { const Z = cuantasZonas(N, pide); let d = 0; return reparto(N, Z).map((t, i) => { const n = crearNivel(Z === 1 ? 0 : Z < 5 ? [0, 1, 2, 4][Z === 3 && i === 2 ? 3 : i] : i, t, d, semilla, tramos ? tramos[i] || tramos[0] : 0); d += t; return n; }); };
 export const repisaEn = (p, t) => { const d = p.amp ? p.amp * Math.sin(p.vel * t) : 0; return [p.x0 + d, p.x1 + d]; };
@@ -237,7 +247,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     if (m.tramos[z]) { if (!prov.has(z) || temporal) return false; prov.delete(z); ve('confirma', { z }); if (m.tramos[z] === n) return true; } else if (temporal) prov.add(z);
     m.tramos[z] = n; niveles[z] = crearNivel(L.i, L.totems.length, L.totems[0].k, semilla, n); if (m.pideZona === z) m.pideZona = 0; ve('plan', { z, n }); if (m.zona === z) { const g = m.ganado, V = { vida: yo.vida, ener: yo.ener }; m.irA(z); m.ganado = g; m.credito = g; Object.assign(yo, V); } return true; };
   const propia = m.propuesta = z => { const n = (m.propone && m.propone(z)) || m.tramos[0]; return Math.max(1, Math.min(topeTramos(niveles[z].totems.length), Math.round(n) || 1)); };
-  m.irA = (z, h = m.hechos) => { yo.liana = null; yo.vuelo = false; m.cuerda = { a: 0, w: 0 }; m.viga = { a: TRONCO.maximo, w: 0, s: TRONCO.rocaMin, sobre: new Map(), meta: null }; m.izada = { h: POLEA.recorrido / 2, v: 0, s: 0, solas: 0, pesa: [0, 0], encima: new Set(), meta: null }; if (m.sinPlan(z)) m.fija(z, propia(z), m.enTribu); m.ganado = 0; m.credito = 0; m.zona = Math.max(0, Math.min(niveles.length - 1, z)); m.hechos = h; m.malos = []; m.salidos = 0; m.jefe = null; m.tiros = []; m.balas = []; m.venceT = 0; m.puertaT = {}; m.lluviaFrutas = []; m.puesto = []; m.merc = null; m.cansZ = 0; yo.brio = 0; m.obra = { mask: 0, lleva: -1, pago: false, t: 0, hecho: false }; m.taller = { reg: Array.from({ length: MADERAS }, () => [0, 0]), lleva: -1, hecho: 0, aporto: false, filo: 0, tomo: false, premio: false, pide: 0, acta: '' }; m.feriaP = false; m.frutas = m.nivel.frutas.map(f => ({ ...f }));
+  m.irA = (z, h = m.hechos) => { yo.liana = null; yo.vuelo = false; m.cuerda = { a: 0, w: 0 }; m.viga = { a: TRONCO.maximo, w: 0, s: TRONCO.rocaMin, sobre: new Map(), meta: null }; m.izada = { h: POLEA.recorrido / 2, v: 0, s: 0, solas: 0, pesa: [0, 0], encima: new Set(), meta: null }; if (m.sinPlan(z)) m.fija(z, propia(z), m.enTribu); m.ganado = 0; m.credito = 0; m.zona = Math.max(0, Math.min(niveles.length - 1, z)); m.hechos = h; m.malos = []; m.salidos = 0; m.jefe = null; m.tiros = []; m.balas = []; m.venceT = 0; m.puertaT = {}; m.lluviaFrutas = []; m.puesto = []; m.merc = null; m.cansZ = 0; yo.brio = 0; m.obra = { mask: 0, lleva: -1, pago: false, t: 0, hecho: false }; m.taller = { reg: Array.from({ length: MADERAS }, () => [0, 0]), lleva: -1, hecho: 0, aporto: false, filo: 0, tomo: false, premio: false, pide: 0, acta: '' }; m.feriaP = false; m.aldea = { mask: 0, lleva: -1, hecho: false, aporto: false, carga: 0, listo: [0, 0, 0] }; m.frutas = m.nivel.frutas.map(f => ({ ...f }));
     Object.assign(yo, { x: m.nivel.inicio.x, y: 0, vx: 0, vy: 0, suelo: true, dir: 1, inv: 1.5, atras: 0, burbuja: 0, cansado: 0, seguro: { x: 1, y: 0 } }); yo.vida = Math.max(yo.vida, VIDA);
     /* quien vuelve a entrar aparece en su último tótem */
     const T = m.nivel.totems.filter(t => t.k < h).at(-1); if (T) { yo.x = T.x; yo.seguro = { x: T.x, y: 0 }; m.salidos = m.nivel.malos.filter(e => e.x < T.x + 3).length; } ve('zona', { z: m.zona }); };
@@ -414,7 +424,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
   /* ── Burbuja: alcanza a la tribu cuando alguien queda muy atrás ── */
   m.burbuja = (x, y, cruza = false) => { yo.burbuja = 0.9; yo.bx = yo.x; yo.by = yo.y; yo.ax = x; yo.ay = y; yo.atras = 0; ve('burbuja', { x: yo.x, y: yo.y, cruza }); };
   /* En el tramo del puente la tribu puede separarse más: hay dos rutas y troncos por buscar */
-  const correa = x => { const P = m.nivel.paso, W = m.nivel.taller, K = m.nivel.feria; return (K && x > K.x0 - 2 && x < K.x1) || (P && x > P.x0 - 2 && x < P.otro + 1) || (W && x > W.x0 - 2 && x < W.x0 + 21) ? CORREA_PASO : CORREA; };
+  const correa = x => { const P = m.nivel.paso, W = m.nivel.taller, K = m.nivel.feria || m.nivel.aldea; return (K && x > K.x0 - 2 && x < K.x1) || (P && x > P.x0 - 2 && x < P.otro + 1) || (W && x > W.x0 - 2 && x < W.x0 + 21) ? CORREA_PASO : CORREA; };
   /* ── El paso del monopolista ── */
   m.precio = () => (m.obra.hecho ? PEAJE_C : PEAJE);
   m.troncoDe = k => gente().find(o => o.lleva === k) || null;
@@ -431,6 +441,22 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     /* el puente de Don Barrera sale del agua para quien pagó, y mientras alguien lo cruza */
     for (const p of m.nivel.repisas) if (p.tabla !== undefined) p.no = !(O.hecho || cuenta(O.mask) > p.tabla); else if (p.peaje) { const en = o => o.x > p.x0 - 0.3 && o.x < p.x1 + 0.3 && o.y > p.y - 0.5 && o.y < p.y + 2.6; p.no = !(O.pago || (!p.no && en(yo)) || gente().some(o => o.y < p.y + 0.4 && o.suelo && o.x > p.x0 + 0.3 && en(o))); } }
 
+  /* ── La aldea congelada ── */
+  const sitioDe = c => { const A = m.nivel.aldea; return c < 3 ? A.gente[c] : A.talleres[c - 3]; }, pideA = c => { const A = m.nivel.aldea; return c < 3 ? A.talleres[c] : A.gente[c - 3]; };
+  m.hayEn = c => { const B = m.aldea, k = c % 3; return !!m.nivel.aldea && !(B.mask >> c & 1) && (c < 3 || !!(B.mask >> k & 1) && B.listo[k] >= FABRICA) && B.lleva !== c && !m.troncoDe(c); };
+  m.activos = () => cuenta(m.aldea.mask & 7);
+  m.sumaAldea = (mask, quien) => { const A = m.nivel.aldea, B = m.aldea; if (!A) return; mask &= 63; mask |= mask >> 3; const nuevo = mask & ~B.mask; if (!nuevo) return; B.mask |= nuevo; if (B.lleva >= 0 && B.mask >> B.lleva & 1) B.lleva = -1;
+    for (let c = 0; c < 6; c++) if (nuevo >> c & 1) { const q = pideA(c); ve('aldea', { que: c < 3 ? 'recibe' : 'entrega', cual: c % 3, quien, primera: c < 3 && cuenta(B.mask & 7) === 1, x: q.x, y: q.y + 1.2 }); }
+    if (!B.hecho && B.mask === 63) { B.hecho = true; if (!m.vistos.has('aldeaF')) { m.vistos.add('aldeaF'); m.frutas.push(...A.premio.map(f => ({ ...f }))); } if (B.aporto && !m.vistos.has('aldea5')) { m.vistos.add('aldea5'); gana(5); } ve('aldea', { que: 'hecho', x: A.talleres[1].x, y: A.y + 2 }); } };
+  m.textoAldea = () => (m.nivel.aldea && (m.aldea.mask || m.aldea.lleva >= 0) ? 'a' + m.aldea.mask + ',' + m.aldea.lleva : '');
+  function aldear(dt) { const A = m.nivel.aldea, B = m.aldea; if (!A) return; for (const o of gente()) if (o.aldea) m.sumaAldea(o.aldea, o.s); for (let k = 0; k < 3; k++) if (B.mask >> k & 1) B.listo[k] += dt;
+    if (B.lleva >= 0) { const o = m.troncoDe(B.lleva); if (yo.x > A.x1 + 2 || yo.x < A.x0 - 8 || (o && m.lugar !== undefined && o.s < m.lugar)) B.lleva = -1; }   /* quien se aleja lo devuelve; si dos lo tomaron a la vez, se lo queda el de lugar más bajo */
+    if (B.lleva >= 0 && !yo.burbuja && Math.abs(yo.vx) > 0.5 && (B.carga += dt) >= AYUDA) B.aporto = true;   /* llevar algo dos segundos, caminando, ya es participar */
+    if (!yo.lee && !yo.cansado && !yo.burbuja) { const junto = (q, w) => Math.abs(q.x - yo.x) < w && Math.abs(q.y - yo.y) < 0.7;
+      if (B.lleva >= 0 && yo.suelo && junto(pideA(B.lleva), 1.1)) { const c = B.lleva; B.lleva = -1; B.aporto = true; m.sumaAldea(1 << c, 'yo'); }
+      else if (B.lleva < 0 && !B.hecho) for (let c = 5; c >= 0; c--) if (m.hayEn(c) && junto(sitioDe(c), 1)) { B.lleva = c; ve('aldea', { que: 'toma', c, cual: c % 3, x: yo.x, y: yo.y + 1 }); break; }
+      if (!B.hecho && yo.x > A.x0 + 1 && yo.x < A.x1 && !m.vistos.has('aldea')) { m.vistos.add('aldea'); ve('conoce', { aldea: true }); } }
+    for (const p of m.nivel.repisas) if (p.aldea) p.no = !B.hecho; }
   /* ── El taller de los recursos limitados ── */
   /* Presupuesto: sale de cuántos eran al formar la tribu (m.compania) y queda registrado una sola vez (m.presupuesto). Ni conexiones tardías, ni caídas, ni recargas lo cambian */
   m.costo = () => m.presupuesto || ((m.compania || 1) > 1 ? 4 : 2); const solo = () => m.costo() === 2, enSitio = z => m.taller.reg.filter(r => r[1] === z).length; m.puestas = enSitio;
@@ -539,7 +565,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
 
     yo.empuja = Math.sign(e.x || 0); pasoViga(dt); pasoPolea(dt);
     if (m.modo !== 'sigue') { pasoMalos(dt); pasoJefe(dt); } else { for (const e of m.malos) { if (e.toque > 0) e.toque -= dt; e.t += dt; e.tx += (e.vx || 0) * dt; e.x += (e.tx - e.x) * Math.min(1, dt * 10); e.y += (e.ty - e.y) * Math.min(1, dt * 10); } const j = m.jefe; if (j) { j.t += dt; if (j.toque > 0) j.toque -= dt; if (j.acc === 'embiste' && j.t > DUDA) j.tx += j.dir * 13 * dt; j.x += (j.tx - j.x) * Math.min(1, dt * 11); j.y += (j.ty - j.y) * Math.min(1, dt * 12); j.g += (j.tg - j.g) * Math.min(1, dt * 8); } }
-    mercado(dt); obrar(dt); tallar(dt); feriar();
+    mercado(dt); obrar(dt); tallar(dt); feriar(); aldear(dt);
     /* Pingüifreno: cada equipo mira si su propio cuerpo está en el soplo. No hace daño, solo vuelve lento */
     if (yo.frio > 0) yo.frio -= dt; if (!yo.lee && !yo.cansado && !yo.burbuja && !(yo.inv > 1)) for (const e of m.malos) if (e.tipo === 'freno' && e.acc === 'sopla') { const d = (yo.x - e.x) * e.dir; if (d > -0.3 && d < SOPLO && Math.abs(yo.y - e.y) < 1.5) { if (!(yo.frio > 0)) ve('frio', { x: yo.x, y: yo.y }); yo.frio = 1.5; } }
     for (const e of m.malos) if (TIPOS_E[e.tipo].idea && !m.vistos.has(e.tipo) && Math.abs(e.x - yo.x) < 9 && !yo.lee) { m.vistos.add(e.tipo); ve('conoce', { tipo: e.tipo }); }
