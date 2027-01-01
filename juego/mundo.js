@@ -8,6 +8,7 @@ import { crearMercado, BRIO_X } from './mercado.js';
 export const GRAV = 34, SALTO = 14.2, DOBLE = 12.4, VEL = 7, PASO = 1 / 60, VIDA = 6, ALTO = 1.5, MEDIO = 0.36;
 export const ESPERA_TOTEM = 40, CORREA = 17, ESPERA_JEFE = 7, RITMO = 20, DESCANSO = 5;
 
+import { temasDe, listaDe, listaZonas } from './sesion.js';
 export const ZONAS = [
   { id: 'valle', nombre: 'Valle de la Escasez', idea: 'Todo alcanza para poco: hay que elegir.', jefe: 'Escasaurio' },
   { id: 'selva', nombre: 'Selva del Monopolio', idea: 'Un solo dueño fija el precio.', jefe: 'Sapo Monopolio' },
@@ -110,13 +111,13 @@ export const JEFES = [
 export const DUDA = 0.95, NIVELES = { suave: 0.8, normal: 1, dificil: 1.22 };
 
 export function azarDe(txt) { let h = 2166136261; for (const c of String(txt)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-export const cuantasZonas = (N, pide = 0) => Math.max(1, Math.min(5, N, Number(pide) || (N < 6 ? 3 : N < 10 ? 4 : 5)));
+export const cuantasZonas = (N, pide = 0) => temasDe(pide) ? listaDe(N, pide).length : Math.max(1, Math.min(5, N, Number(pide) || (N < 6 ? 3 : N < 10 ? 4 : 5)));
 /* Cuántos tótems hay en cada zona: uno por pregunta, repartidos parejo */
 export const reparto = (N, Z) => Array.from({ length: Z }, (_, i) => Math.floor(N / Z) + (i < N % Z ? 1 : 0));
 
 /* ══════════ Enemigos ══════════  Cantidad por zona para un jugador en unos 122 m de camino; cada compañero suma 2 (mas: 1, 2 o 3 = solo salen si hay
    al menos esos compañeros). Van en grupos de papeles distintos, con descanso antes de cada tótem. TOPE_E: máximo a la vez cerca de la tribu, según cuántos son */
-export const CANTIDAD = [8, 9, 10, 11, 12], POR_AMIGO = 2, VIDA_AMIGO = 0.15, TOPE_E = [4, 5, 6, 6];
+export const APINADOS = 5, CANTIDAD = [8, 9, 10, 11, 12], POR_AMIGO = 2, VIDA_AMIGO = 0.15, TOPE_E = [4, 5, 6, 6];
 const SEPARA = [0, 7, 3.2, 2.3, 2.2];   /* metros entre los de un grupo: al principio llegan casi de uno en uno */
 const Lz = 'acaparador', Co = 'preciosaurio', Vo = 'especulo', Ro = 'rodador', La = 'ladron', Ba = 'barrera', Gl = 'globo', Fr = 'freno', In = 'interes';
 const GRUPOS = [[[Co], [La], [Lz]], [[Vo, Ba], [Co, Vo], [Vo, Lz]], [[Ro, Lz], [Co, Vo], [Gl, Co]], [[Fr, Co, Vo], [Ro, Lz, Vo], [Fr, Ro]], [[In, Lz, Vo], [Co, Ro, Vo], [In, Vo]]];
@@ -125,9 +126,11 @@ function poblar(i, S, T, arena, E, calma, peligros, quieto = null) {   /* quieto
   const f = (arena.x0 - (quieto ? quieto[1] - quieto[0] : 0)) / 122, punto = u => { let d = u * util; for (const q of tramos) { if (d <= q.b - q.a) return [q.a + d, q]; d -= q.b - q.a; } const q = tramos.at(-1); return [q.b, q]; };
   /* busca suelo firme cerca, sin salir del tramo ni ponerse encima de otro */
   const vuela = T.vuela || null, huecos = S.slice(1).map((o, k) => ({ x: (S[k].x1 + o.x0) / 2, w: o.x0 - S[k].x1, y: Math.max(S[k].y, o.y) })).filter(h => h.w > 1.5 && !(vuela && h.x > vuela[0] && h.x < vuela[1]) && !(h.x > calma[0] && h.x < calma[1]));
-  const pone = (tipo, x, q, mas) => { if (tipo === Vo && i) { const h = huecos.filter(h => h.x > q.a && h.x < q.b && Math.abs(h.x - x) < 11 && !E.some(e => e.tipo === Vo && Math.abs(e.x - h.x) < 3)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0]; if (h) { E.push({ tipo, x: +(h.x + 1.5).toFixed(2), y: h.y + 4, mas }); return true; } }   /* el volador acecha sobre los huecos: ahí es donde exige */
-    for (let k = 0; k < 40; k++) { const p = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.6; if (p < q.a || p > q.b + 1 || (vuela && tipo === Vo && p > vuela[0] && p < vuela[1]) || (p > calma[0] && p < calma[1]) || peligros.some(z => Math.abs(z - p) < 1.8) || E.some(e => e.tipo !== Vo && tipo !== Vo && Math.abs(e.x - p) < 1.1)) continue; const s = S.find(o => p > o.x0 + 1.2 && p < o.x1 - 1.2); if (!s) continue; E.push({ tipo, x: +p.toFixed(2), y: s.y + (tipo === Vo ? 3.6 : 0), mas }); return true; } return false; };
-  const coloca = (tipo, x, q, mas) => pone(tipo, x, q, mas) || tramos.some(o => o !== q && pone(tipo, (o.a + o.b) / 2, o, mas));
+  /* Sin amontonar: se busca sitio sin pasar de APINADOS enemigos en diez metros; solo si no lo hay en toda la zona se admite uno más apretado */
+  let firme = true; const lleno = p => { if (!firme) return false; const c = E.map(e => e.x).filter(x => Math.abs(x - p) < 10).concat(p); return c.some(a => a <= p && c.filter(x => x >= a && x < a + 10).length > APINADOS); };
+  const pone = (tipo, x, q, mas) => { if (tipo === Vo && i) { const h = huecos.filter(h => h.x > q.a && h.x < q.b && Math.abs(h.x - x) < 11 && !E.some(e => e.tipo === Vo && Math.abs(e.x - h.x) < 3) && !lleno(h.x + 1.5)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0]; if (h) { E.push({ tipo, x: +(h.x + 1.5).toFixed(2), y: h.y + 4, mas }); return true; } }   /* el volador acecha sobre los huecos: ahí es donde exige */
+    for (let k = 0; k < 40; k++) { const p = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.6; if (p < q.a || p > q.b + 1 || (vuela && tipo === Vo && p > vuela[0] && p < vuela[1]) || (p > calma[0] && p < calma[1]) || peligros.some(z => Math.abs(z - p) < 1.8) || E.some(e => e.tipo !== Vo && tipo !== Vo && Math.abs(e.x - p) < 1.1) || lleno(p)) continue; const s = S.find(o => p > o.x0 + 1.2 && p < o.x1 - 1.2); if (!s) continue; E.push({ tipo, x: +p.toFixed(2), y: s.y + (tipo === Vo ? 3.6 : 0), mas }); return true; } return false; };
+  const prueba = (tipo, x, q, mas) => pone(tipo, x, q, mas) || tramos.some(o => [0.5, 0.15, 0.85].some(u => (o !== q || firme) && pone(tipo, o.a + (o.b - o.a) * u, o, mas))), coloca = (...a) => { firme = true; if (prueba(...a)) return true; firme = false; return prueba(...a); };
   const total = Math.max(3, Math.round(CANTIDAD[i] * f)), L = []; for (let n = 0, g = 0; n < total; g++) { const G = GRUPOS[i][g % GRUPOS[i].length].slice(0, total - n); L.push(G); n += G.length; }
   L.forEach((G, g) => { const [x, q] = punto((g + 0.5) / L.length); G.forEach((tipo, k) => coloca(tipo, x + (k - (G.length - 1) / 2) * SEPARA[i], q, 0)); });
   const par = Math.max(1, Math.round(POR_AMIGO * f)); for (let c = 1; c <= 3; c++) for (let k = 0; k < par; k++) { const [x, q] = punto(((c - 1 + k * 3 + 0.9) / (par * 3)) % 1), G = GRUPOS[i][(k + c) % GRUPOS[i].length]; coloca(G[(c + k) % G.length], x + 1.2, q, c); }
@@ -203,11 +206,11 @@ export function crearNivel(i, totems, desde, semilla, tam = 0) {
   let veces = 0, calma = [0, 0];
   for (let k = 0; k < totems; k++) {
     const solaL = i < 3 && !k && totems < 2, van = solaL ? Math.max(3, largo) : tam && !k ? Math.max(2, largo) : largo;   /* los retos del taller, del puente y del mercado siempre caben */
-    for (let q = 0; q < van; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo || (tam > 2 && n === antes)); antes = ultimo; if (!k && !q) n = PROPIA; else if (i === 1 && !k && q === 1) n = 'paso'; else if (i === 1 && !liana && (k ? !q : q === 2)) n = 'liana'; else if (i === 0 && !k && q === 1) n = 'taller'; else if (i === 0 && !tronco && (k ? !q : q === 2)) n = 'tronco'; else if (i === 2 && !k && q === 1) n = 'feria'; else if (i === 3 && !k && q === 1) n = 'aldea'; else if (i === 4 && !k && q === 1) n = 'banco'; else if (i === 2 && !polea && (k ? !q : q === 2)) n = 'polea'; else if (k === totems - 1 && q === van - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
+    for (let q = 0; q < van; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo || (tam > 2 && n === antes)); antes = ultimo; if (!k && !q) n = PROPIA; else if (i === 1 && !k && q === 1) n = 'paso'; else if (i === 1 && !liana && (k ? !q : q === 2)) n = 'liana'; else if (i === 0 && !k && q === 1) n = 'taller'; else if ((i === 0 || i === 4) && !tronco && (k ? !q : q === 2)) n = 'tronco'; else if (i === 2 && !k && q === 1) n = 'feria'; else if (i === 3 && !k && q === 1) n = 'aldea'; else if (i === 4 && !k && q === 1) n = 'banco'; else if ((i === 2 || i === 3) && !polea && (k ? !q : q === 2)) n = 'polea'; else if (k === totems - 1 && q === van - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
     y = 0; const a = x; suelo(9); T.push({ k: desde + k, x: a + 3.5, y, puerta: a + 7 });
   }
   suelo(3); const arena = { x0: x, x1: x + 25, y }; suelo(25); repisa(arena.x0 + 4.2, arena.x0 + 8.2, y + 3); repisa(arena.x1 - 8.2, arena.x1 - 4.2, y + 3);
-  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]).concat(paso ? [paso.borde - 4, paso.borde - 2.4, paso.borde - 0.8, paso.otro + 1] : [], taller ? [11, 13, 15, 17, 19, 20.5].map(d => taller.x0 + d) : [], feria ? Array.from({ length: 15 }, (_, k) => feria.x0 + k * 2.7) : [], aldea ? Array.from({ length: 18 }, (_, k) => aldea.x0 + (aldea.x1 - aldea.x0) * k / 17) : [], banco ? Array.from({ length: 22 }, (_, k) => banco.x0 + (banco.x1 - banco.x0) * k / 21) : []), feria ? [feria.x0, feria.x1] : aldea ? [aldea.x0, aldea.x1] : banco ? [banco.x0, banco.x1] : null);
+  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]).concat(paso ? [paso.borde - 4, paso.borde - 2.4, paso.borde - 0.8, paso.otro + 1] : [], taller ? [11, 13, 15, 17, 19, 20.5].map(d => taller.x0 + d) : [], feria ? Array.from({ length: 15 }, (_, k) => feria.x0 + k * 2.7) : [], aldea ? Array.from({ length: 18 }, (_, k) => aldea.x0 + (aldea.x1 - aldea.x0) * k / 17) : [], banco ? Array.from({ length: 22 }, (_, k) => banco.x0 + (banco.x1 - banco.x0) * k / 21) : [], [polea, tronco].flatMap(q => (q ? [-3.4, -1.7, 0, 1.7, 3.4].map(d => q.x + d) : []))), feria ? [feria.x0, feria.x1] : aldea ? [aldea.x0, aldea.x1] : banco ? [banco.x0, banco.x1] : null);
   /* Pintura rupestre: una por zona, opcional y en alto (pide doble salto). Usa su propio azar para no alterar el resto del nivel */
   const rp = azarDe(semilla + '|pintura|' + i), lejos = p => p > 14 && p < arena.x0 - 6 && !T.some(t => p > t.x - 4 && p < t.puerta + 3) && !C.some(c => Math.abs(c.x - p) < 1.6) && !O.some(o => Math.abs(o.x - p) < (o.que === 'colgado' ? 5 : 2));
   const sitios = [...R.filter(p => !p.amp && !p.sube && !p.hielo && !p.atajo && p.y <= 2.6).map(p => ({ x: (p.x0 + p.x1) / 2, y: p.y })), ...S.filter(s => s.y <= 1.5 && s.x1 - s.x0 > 4).map(s => ({ x: (s.x0 + s.x1) / 2, y: s.y }))].filter(q => lejos(q.x) && !(tronco && q.x > tronco.x0 && q.x < tronco.x1) && !(aldea && q.x > aldea.x0 - 1 && q.x < aldea.x1 + 1) && !(banco && q.x > banco.x0 - 1 && q.x < banco.x1 + 1) && !(polea && q.x > polea.x0 && q.x < polea.x1) && !(taller && q.x > taller.x0 - 1 && q.x < taller.x1 + 1) && !(feria && q.x > feria.x0 - 1 && q.x < feria.x1 + 1)), q0 = sitios.length ? sitios[Math.floor(rp() * sitios.length)] : { x: arena.x0 - 3, y: 0 };
@@ -215,7 +218,7 @@ export function crearNivel(i, totems, desde, semilla, tam = 0) {
   E.sort((a, b) => a.x - b.x).forEach((e, n) => { e.id = n; }); F.forEach((f, n) => { f.id = n; });
   return { i, tam, suelos: S, repisas: R, totems: T, malos: E, frutas: F, chorros: G, caidas: C, obst: O, calma, paso, taller, feria, liana, tronco, polea, aldea, banco, pintura, arena, inicio: { x: 1, y: 0 }, largo: x };
 }
-export const crearNiveles = (N, pide, semilla, tramos = null) => { const Z = cuantasZonas(N, pide); let d = 0; return reparto(N, Z).map((t, i) => { const n = crearNivel(Z === 1 ? 0 : Z < 5 ? [0, 1, 2, 4][Z === 3 && i === 2 ? 3 : i] : i, t, d, semilla, tramos ? tramos[i] || tramos[0] : 0); d += t; return n; }); };
+export const crearNiveles = (N, pide, semilla, tramos = null) => { const Z = cuantasZonas(N, pide), L = temasDe(pide) || listaZonas(Z); let d = 0; return reparto(N, Z).map((t, i) => { const n = crearNivel(L[i], t, d, semilla, tramos ? tramos[i] || tramos[0] : 0); d += t; return n; }); };
 export const repisaEn = (p, t) => { const d = p.amp ? p.amp * Math.sin(p.vel * t) : 0; return [p.x0 + d, p.x1 + d]; };
 /* Chorro: 1,3 s arriba de cada 3,2 · Caída: avisa 0,8 s, cae 0,45 y descansa */
 export const chorroOn = (g, t) => (t + g.x * 0.37) % 3.2 < 1.3;

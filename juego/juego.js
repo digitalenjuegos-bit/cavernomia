@@ -8,7 +8,7 @@ import { iniciarEvaluacion } from '../base/estudiante.js';
 import { podioEnJuego } from '../base/podio.js';
 import { dormirOculto } from '../base/pulso.js';
 import { entrarSala, salidaComun, avisoCerrada } from '../base/sala.js';
-import { retosDesde, retosAntes, faseFeria, CONSEJO, zonasPorTiempo, primera, decidir, previstoDe, tocaConsejo } from './sesion.js';
+import { retosDesde, retosAntes, faseFeria, CONSEJO, temasDe, listaDe, zonasPorTiempo, primera, decidir, previstoDe, tocaConsejo } from './sesion.js';
 import { tarjetaSala, relojSala } from '../base/sala-hud.js';
 import { avisoTiempo } from '../base/candado.js';
 import { avisoPlazo } from '../base/tareas.js';
@@ -59,12 +59,14 @@ const N = sesion.preguntas.length, previo = sesion.estadoGuardado, quien = perso
 const sala = sesion.tarea ? null : await entrarSala({ sesion, personaje: quien }), comun = !!(sala && !sala.solo);
 await Promise.race([escenaLista, new Promise(r => setTimeout(r, 15000))]);
 const respondidas = new Set(sesion.respondidas.map(a => a.pos)), dif = sesion.ajustes.rivales || 'normal', DURA0 = comun ? sala.dura0 || sala.dura || 0 : 0;   /* segundos que eligió el docente; 0 = sin reloj (partida propia, tarea en casa) */
-const pideZ = (DURA0 && sala.ini && Number(sala.ini.zonas)) || Number(sesion.ajustes.zonas) || (DURA0 ? zonasPorTiempo(DURA0 / 60) : 0), Z = cuantasZonas(N, pideZ);
+const eligeZ = q => (temasDe(q) ? String(q) : Number(q) || 0), pideZ = (DURA0 && sala.ini && eligeZ(sala.ini.zonas)) || eligeZ(sesion.ajustes.zonas) || (DURA0 ? zonasPorTiempo(DURA0 / 60) : 0), Z = cuantasZonas(N, pideZ);
+/* ZL: qué zonas son (para el director de tiempo). ZC: cómo se identifica el recorrido; con temas, también cuáles */
+const ZL = temasDe(pideZ) ? listaDe(N, pideZ) : Z, ZC = temasDe(pideZ) ? Z + pideZ : Z;
 /* En la sala todos recorren el mismo mundo; fuera de ella, cada partida trae el suyo. Al recargar se conserva */
 const llave = comun ? 'S' + sala.id : previo && previo.llave && previo.llave[0] === 'P' ? previo.llave : 'P' + Math.random().toString(36).slice(2, 10);
 let st = Object.assign({ personaje: quien, zona: 0, hechos: 0, puntos: 0, racha: 0, vencidos: 0, cansancios: 0, comidas: 0, jefes: 0, tiempoMs: 0, arma: 0, fuerza: 1, final: false, dejo: false }, previo || {});
 /* Partida de antes (o de otra sala): se conservan las respuestas y se empieza el recorrido */
-if (st.llave !== llave || st.N !== N || st.Z !== Z || !!st.tramos !== !!DURA0) Object.assign(st, { taller: null, feria: null, aldea: null, banco: null, tramos: DURA0 ? [primera(DURA0, N, Z, !comun)] : null, prov: [], ganado: 0, credito: 0, consejo: false, lectura: { s: 0, n: 0 }, zona: 0, hechos: 0, puntos: comun ? 0 : st.puntos, arma: 0, fuerza: 1, final: false, dejo: false, llegada: 0 }); st.llave = llave; st.N = N; st.Z = Z;
+if (st.llave !== llave || st.N !== N || st.Z !== ZC || !!st.tramos !== !!DURA0) Object.assign(st, { taller: null, feria: null, aldea: null, banco: null, tramos: DURA0 ? [primera(DURA0, N, ZL, !comun)] : null, prov: [], ganado: 0, credito: 0, consejo: false, lectura: { s: 0, n: 0 }, zona: 0, hechos: 0, puntos: comun ? 0 : st.puntos, arma: 0, fuerza: 1, final: false, dejo: false, llegada: 0 }); st.llave = llave; st.N = N; st.Z = ZC;
 /* El arma del último jefe se estrena en la siguiente aventura individual, en este equipo. En la sala todos empiezan iguales */
 const CASA_ARMA = LS + 'arma', dueño = [sesion.estudiante.curso, sesion.estudiante.completo].join('|'), guardaArma = a => { try { localStorage.setItem(CASA_ARMA, JSON.stringify({ d: dueño, a })); } catch (e) {} };
 if (comun) st.extra = 0; else if (st.extra === undefined) { st.extra = 0; try { const v = JSON.parse(localStorage.getItem(CASA_ARMA) || '{}'); if (v.d === dueño && ARMAS[v.a] && v.a > 4) st.extra = v.a; } catch (e) {} }
@@ -75,7 +77,7 @@ m = crearMundo({ N, semilla: llave, zonas: pideZ, nivel: dif, zona: st.zona, hec
 /* Director: al caer cada jefe propone el tamaño de la zona que sigue con el tiempo que queda y el ritmo que lleva la tribu. Vale el primero que llega al servidor */
 const dura = () => (DURA0 ? (vista && vista.dura) || sala.dura : 0), quedan = () => (DURA0 ? dura() - horaSala() : Infinity);
 const soloJ = () => !comun || (m.compania || 1) < 2;   /* quien juega sin tribu hace los retos entero: se le reserva más tiempo */
-if (DURA0) m.propone = z => { const T = m.niveles.map(n => n.totems.length), hechas = Math.min(respondidas.size, ...[...m.otros.values()].filter(o => o.zona >= z - 1).map(o => o.hechos)); return decidir({ dura: dura(), queda: quedan(), pendientes: N - hechas, totems: T.slice(z), corrido: horaSala(), previsto: previstoDe(T.slice(0, z), m.tramos, hechas, retosAntes(DURA0, Z, z, soloJ())), mercado: retosDesde(DURA0, Z, z, soloJ()) }); };
+if (DURA0) m.propone = z => { const T = m.niveles.map(n => n.totems.length), hechas = Math.min(respondidas.size, ...[...m.otros.values()].filter(o => o.zona >= z - 1).map(o => o.hechos)); return decidir({ dura: dura(), queda: quedan(), pendientes: N - hechas, totems: T.slice(z), corrido: horaSala(), previsto: previstoDe(T.slice(0, z), m.tramos, hechas, retosAntes(DURA0, ZL, z, soloJ())), mercado: retosDesde(DURA0, ZL, z, soloJ()) }); };
 Object.assign(m, { puntos: st.puntos, vencidos: st.vencidos, cansancios: st.cansancios, comidas: st.comidas, pisotones: st.pisotones || 0, ayudas: st.ayudas || 0, firmes: st.firmes || 0 }); (st.pinturas || []).forEach(i => m.pinturas.add(i)); (st.vistos || []).forEach(k => m.vistos.add(k)); (st.logrosM || []).forEach(k => m.logrosM.add(k)); Object.assign(m.yo, { arma: st.arma, fuerza: st.fuerza, ener: st.ener ?? ENERGIA }); if (st.extra) m.extra.push(st.extra); if (st.esp && m.arsenal().includes(st.esp)) m.yo.esp = st.esp; if (st.final || st.dejo) m.final = true;
 m.segFase = faseFeria(Math.round(DURA0 / 60));
 /* El mercado del Río: en la sala el libro lo guarda el servidor; en la partida propia, este equipo */
@@ -182,7 +184,7 @@ function alCambiarSala(s) {
 /* El recorrido va en la dirección: solo comparten mundo quienes tienen las mismas preguntas y zonas */
 function conectar() {
   m.compania = 1 + gente.size;   /* la tribu tal como se formó en la sala, estén o no conectados todos */
-  red = crearRed({ tribu: mio.g + '-' + N + 'x' + Z + dif[0] + (DURA0 ? 't' : ''), yo: mio.s, mundo: m, oir: Store.oirArena, guardar: Store.saveArena, reservar: Store.reservarArena, alEntrar: s => { const g = gente.get(s); if (g) avisar(g.nombre + ' se unió a tu tribu', 1800); }, alSalir: s => { const g = gente.get(s); if (g) avisar(g.nombre + ' se desconectó', 1800); } });
+  red = crearRed({ tribu: mio.g + '-' + N + 'x' + ZC + dif[0] + (DURA0 ? 't' : ''), yo: mio.s, mundo: m, oir: Store.oirArena, guardar: Store.saveArena, reservar: Store.reservarArena, alEntrar: s => { const g = gente.get(s); if (g) avisar(g.nombre + ' se unió a tu tribu', 1800); }, alSalir: s => { const g = gente.get(s); if (g) avisar(g.nombre + ' se desconectó', 1800); } });
   const n = tribu(mio.g); if (gente.size) cartel('TRIBU', n.nombre.toUpperCase(), 'Con ' + [...gente.values()].map(g => g.nombre).join(', '), 3200); }
 const NOM = new Map(); let panelT = 0, panel = '';
 function nombres() {

@@ -11,23 +11,32 @@ export const ROBOT = { metro: 0.158, jefe: 32, cambio: 6, inicio: 13, tramo: 15,
 export const TRAMOS = { max: 14, porZona: 28 }, USO = 0.85, RITMO_MIN = 0.6, RITMO_MAX = 1.5;
 
 export const zonasPorTiempo = min => (min < 20 ? 3 : min < 30 ? 4 : 5);
+/* Qué zonas se juegan, en su orden de siempre. pide: cantidad, o temas elegidos por el docente como 't024' (Escasez, Inflación y Deuda).
+   Los temas solo cambian los escenarios y sus retos: las preguntas son las del banco y se reparten igual entre las zonas que haya */
+export const TEMAS = ['Escasez', 'Monopolio', 'Inflación', 'Recesión', 'Deuda'];
+export const temasDe = pide => { const q = /^t([0-4]{2,5})$/.exec(String(pide || '')), L = q ? [...new Set(q[1])].map(Number).sort() : []; return L.length > 1 ? L : null; };
+export const listaZonas = Z => (Array.isArray(Z) ? Z : [[], [0], [0, 1], [0, 1, 4], [0, 1, 2, 4], [0, 1, 2, 3, 4]][Z] || [0, 1, 2, 3, 4]);
+/* Todas las combinaciones de dos a cinco temas, para el panel */
+export const COMBINACIONES = [2, 3, 4, 5].flatMap(n => Array.from({ length: 32 }, (_, k) => TEMAS.map((_, i) => i).filter(i => k >> i & 1)).filter(L => L.length === n).sort((a, b) => a.join('').localeCompare(b.join('')))).map(L => ['t' + L.join(''), L.map(i => TEMAS[i]).join(', ').replace(/, ([^,]*)$/, (_, u) => (/^I/.test(u) ? ' e ' : ' y ') + u)]);
 export const tamano = n => (n <= 2 ? 'corta' : n <= 4 ? 'normal' : 'larga');
 export const topeTramos = totems => Math.max(1, Math.min(TRAMOS.max, Math.floor(TRAMOS.porZona / Math.max(1, totems))));
 export const tramosValidos = (n, totems) => Number.isInteger(n) && n >= 1 && n <= topeTramos(totems);
 /* El candado de la clase se cierra a los 45 exactos. De ahí salen los 9 s de la salida, 30 para guardar y cerrar, y 6 por si la red tarda al empezar */
 export const segundosDe = min => Math.min(min * 60, 45 * 60 - 45);
 /* La carrera contra los precios (Río de la Inflación): segundos de cada fase según los minutos elegidos; 0 = sin reloj.
-   El Río solo sale con 4 o 5 zonas y es siempre la tercera. Al presupuesto de tiempo se le suman fase y media: lo que tarda una tribu media en completar la cesta */
+   Al presupuesto de tiempo se le suman fase y media: lo que tarda una tribu media en completar la cesta */
 export const faseFeria = min => (!min ? 16 : min < 20 ? 12 : min < 30 ? 15 : 20);
-export const MERCADO_FASES = 1.5, RIO = 2, mercadoDe = (dura, Z) => (Z >= 4 ? faseFeria(Math.round(dura / 60)) * MERCADO_FASES : 0);
-/* La aldea congelada (Cueva de la Recesión): segundos que se le reservan, según la duración; solo = quien juega sin tribu hace las seis entregas. La Cueva solo sale con 5 zonas y es la cuarta */
-export const CUEVA = 3, aldeaDe = (dura, Z, solo = false) => { const min = Math.round(dura / 60), k = min < 20 ? 0 : min < 30 ? 1 : min < 40 ? 2 : 3; return Z < 5 ? 0 : (solo ? [60, 90, 130, 115] : [40, 50, 75, 100])[k]; };
-/* El préstamo del volcán: el Volcán es siempre la última zona a partir de tres */
-export const deudaDe = (dura, Z) => { const min = Math.round(dura / 60); return Z < 3 ? 0 : min < 20 ? 35 : min < 30 ? 50 : min < 40 ? 70 : 100; };
+export const MERCADO_FASES = 1.5, RIO = 2, mercadoDe = (dura, Z) => (listaZonas(Z).includes(RIO) ? faseFeria(Math.round(dura / 60)) * MERCADO_FASES : 0);
+/* La aldea congelada (Cueva de la Recesión): segundos que se le reservan, según la duración; solo = quien juega sin tribu hace las seis entregas. */
+export const CUEVA = 3, aldeaDe = (dura, Z, solo = false) => { const min = Math.round(dura / 60), k = min < 20 ? 0 : min < 30 ? 1 : min < 40 ? 2 : 3; return !listaZonas(Z).includes(CUEVA) ? 0 : (solo ? [60, 90, 130, 115] : [40, 50, 75, 100])[k]; };
+/* El préstamo del volcán: de 36 a 43 s medidos para un jugador medio, más algo para leer y decidir */
+export const VOLCAN = 4, deudaDe = (dura, Z) => { const min = Math.round(dura / 60); return !listaZonas(Z).includes(VOLCAN) ? 0 : min < 20 ? 35 : min < 30 ? 40 : min < 40 ? 45 : 50; };
 /* Lo que cuestan los retos que faltan al entrar en la zona z, y lo que ya se gastó en los de antes */
-export const retosDesde = (dura, Z, z, solo = false) => (z <= RIO ? mercadoDe(dura, Z) : 0) + (z <= CUEVA ? aldeaDe(dura, Z, solo) : 0) + (z < Z ? deudaDe(dura, Z) : 0), retosAntes = (dura, Z, z, solo = false) => retosDesde(dura, Z, 0, solo) - retosDesde(dura, Z, z, solo);
-const reparto = (N, Z) => Array.from({ length: Z }, (_, i) => Math.floor(N / Z) + (i < N % Z ? 1 : 0));
-export const zonasDe = (N, pide, min) => Math.max(1, Math.min(5, N, Number(pide) || zonasPorTiempo(min)));
+export const retosDesde = (dura, Z, z, solo = false) => { const L = listaZonas(Z).slice(z); return mercadoDe(dura, L) + aldeaDe(dura, L, solo) + deudaDe(dura, L); }, retosAntes = (dura, Z, z, solo = false) => retosDesde(dura, Z, 0, solo) - retosDesde(dura, Z, z, solo);
+const reparto = (N, q) => { const Z = listaZonas(q).length; return Array.from({ length: Z }, (_, i) => Math.floor(N / Z) + (i < N % Z ? 1 : 0)); };
+/* Con menos preguntas que temas, se juegan los primeros: cada zona necesita una pregunta */
+export const zonasDe = (N, pide, min) => temasDe(pide) ? listaDe(N, pide) : Math.max(1, Math.min(5, N, Number(pide) || zonasPorTiempo(min)));
+export const listaDe = (N, pide, min = 30) => { const L = temasDe(pide); return L ? L.slice(0, Math.max(1, N)) : listaZonas(zonasDe(N, pide, min)); };
 /* Segundos de robot de una zona con n tramos antes de cada tótem (las dos primeras llevan un reto: su primer tótem tiene 2 como mínimo) */
 export const robotZona = (totems, n) => ROBOT.metro * (ROBOT.inicio + totems * (ROBOT.totem + n * ROBOT.tramo)) + ROBOT.jefe + ROBOT.cambio;
 
@@ -50,16 +59,17 @@ export function reserva(pendientes, lectura = null) {
 export const tocaConsejo = (queda, pendientes, lectura) => pendientes > 0 && queda <= reserva(pendientes, lectura);
 
 /* Cuánto necesita como mínimo un perfil: sus preguntas y el recorrido más corto. Se fija antes de simular */
-export const minimo = (N, Z, perfil = 'medio') => { const p = PERFILES[perfil]; return N * p.pregunta + p.recorrido * reparto(N, Z).reduce((a, t) => a + robotZona(t, 1), 0) + (Z >= 4 ? faseFeria(15) * MERCADO_FASES : 0) + aldeaDe(900, Z) + deudaDe(900, Z); };
+export const minimo = (N, Z, perfil = 'medio') => { const p = PERFILES[perfil]; return N * p.pregunta + p.recorrido * reparto(N, Z).reduce((a, t) => a + robotZona(t, 1), 0) + mercadoDe(900, Z) + aldeaDe(900, Z) + deudaDe(900, Z); };
 export const viable = (min, N, Z, perfil = 'medio') => minimo(N, Z, perfil) <= segundosDe(min);
 
 /* Para el panel docente: lo que se espera de la partida y el aviso si no alcanza. Nunca cambia lo que eligió el docente */
 export function estimar(min, N, pide) {
-  const dura = segundosDe(min), Z = zonasDe(N, pide, min), T = reparto(N, Z), n = primera(dura, N, Z), P = PERFILES.medio, total = N * P.pregunta + retosDesde(dura, Z, 0) + P.recorrido * T.reduce((a, t) => a + robotZona(t, Math.min(n, topeTramos(t))), 0), m = s => Math.max(1, Math.round(s / 60));
+  const dura = segundosDe(min), ZL = zonasDe(N, pide, min), L = temasDe(pide), Z = listaZonas(ZL).length, T = reparto(N, ZL), n = primera(dura, N, ZL), P = PERFILES.medio, total = N * P.pregunta + retosDesde(dura, ZL, 0) + P.recorrido * T.reduce((a, t) => a + robotZona(t, Math.min(n, topeTramos(t))), 0), m = s => Math.max(1, Math.round(s / 60));
   let aviso = '';
   if (reserva(N) >= dura) aviso = 'Con ' + N + ' preguntas en ' + min + ' minutos casi no habrá aventura: el tiempo se va en responder. Usa menos preguntas o más minutos.';
-  else if (!viable(min, N, Z)) aviso = 'El tiempo es corto para ' + N + ' preguntas y ' + Z + ' zonas: muchas tribus no llegarán al final del recorrido. Cuando quede el tiempo justo, cada estudiante pasará a responder lo que le falte. Usa menos preguntas, menos zonas o más minutos.';
-  else if (!viable(min, N, Z, 'lento')) aviso = 'Quienes leen despacio pueden no llegar al último jefe. Cuando quede el tiempo justo, pasarán a responder lo que les falte.';
+  else if (!viable(min, N, ZL)) aviso = 'El tiempo es corto para ' + N + ' preguntas y ' + Z + ' zonas: muchas tribus no llegarán al final del recorrido. Cuando quede el tiempo justo, cada estudiante pasará a responder lo que le falte. Usa menos preguntas, menos zonas o más minutos.';
+  else if (!viable(min, N, ZL, 'lento')) aviso = 'Quienes leen despacio pueden no llegar al último jefe. Cuando quede el tiempo justo, pasarán a responder lo que les falte.';
+  if (L && L.length > Z) aviso = 'Hay menos preguntas que temas: solo se jugarán ' + L.slice(0, Z).map(i => TEMAS[i]).join(' y ') + '. ' + aviso;
   /* inicial: queda escrito en la sala al abrirla; quien entra tarde arma el mismo recorrido aunque hayan cambiado el reloj o los ajustes */
-  return { dura, Z, n, total, aviso, inicial: { zonas: Z }, texto: 'La partida dura como máximo ' + min + ' minutos' + (min === 45 ? ' (44:15 de juego; el resto es para salir, guardar y cerrar)' : '') + ', con ' + Z + (Z === 1 ? ' zona' : ' zonas') + ' de recorrido ' + ({ corta: 'corto', normal: 'normal', larga: 'largo' })[tamano(n)] + '.' + (total < dura * 0.6 && !aviso ? ' Con ' + N + ' preguntas, la mayoría terminaría antes, cerca del minuto ' + m(total) + '.' : '') };
+  return { dura, Z, n, total, aviso, inicial: { zonas: L ? 't' + L.join('') : Z }, texto: 'La partida dura como máximo ' + min + ' minutos' + (min === 45 ? ' (44:15 de juego; el resto es para salir, guardar y cerrar)' : '') + ', con ' + Z + (Z === 1 ? ' zona' : ' zonas') + (L ? ' (' + L.slice(0, Z).map(i => TEMAS[i]).join(', ') + ')' : '') + ' de recorrido ' + ({ corta: 'corto', normal: 'normal', larga: 'largo' })[tamano(n)] + '.' + (L ? ' Estos temas son los escenarios: las preguntas son las del tema de evaluación elegido.' : '') + (total < dura * 0.6 && !aviso ? ' Con ' + N + ' preguntas, la mayoría terminaría antes, cerca del minuto ' + m(total) + '.' : '') };
 }

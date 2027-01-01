@@ -215,13 +215,14 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   }
   bNueva.addEventListener('click', () => { if (sala && sala.estado === 'fin' && !ocupado) dejarAparte(sala); });
   bAnterior.addEventListener('click', accion(async () => { aparte = ''; avisoHecho(''); sala = await lector.leer(); if (sala) miId = sala.id; }));
+  let turnoAv = 0;   /* si se pide dos veces seguidas, solo escribe la última: antes la frase de la duración salía repetida */
   async function avisos() {
-    const ada = $('sAda').value, t = [];
-    await leerEstado().catch(() => {}); const inactivo = !!estado && !Store.estaActivo(estado);
+    const ada = $('sAda').value, t = [], turno = ++turnoAv;
+    await leerEstado().catch(() => {}); if (turno !== turnoAv) return; const inactivo = !!estado && !Store.estaActivo(estado);
     if (inactivo) t.push('El juego está inactivo. Al abrir la sala se activa por ' + MINUTOS + ' minutos.');
     $('sBtnAbrir').textContent = inactivo ? 'ACTIVAR Y ABRIR SALA' : 'ABRIR SALA'; pintarReloj();
     const curso = $('sCurso').value, b = banks.find(x => x.code === ada); $('sListo').textContent = ada ? 'Al abrir la sala quedan listos: ' + (b ? b.title : ada) + (b && b.total ? ' (' + b.total + ' preguntas)' : '') + ' · ' + (curso || 'todos los cursos') + '. Los estudiantes entran con el enlace de siempre.' : 'Elige el tema de evaluación.';
-    const tt = await tiempoDe(ada), dura = tt ? 0 : await duraDe(ada); if (tt && $('sAda').value === ada) { $('sListo').textContent += ' ' + tt.texto; if (tt.aviso) t.push(tt.aviso); }
+    const tt = await tiempoDe(ada), dura = tt ? 0 : await duraDe(ada); if (turno !== turnoAv) return; if (tt && $('sAda').value === ada) { $('sListo').textContent += ' ' + tt.texto; if (tt.aviso) t.push(tt.aviso); }
     if (dura && $('sAda').value === ada) $('sListo').textContent += ' La partida dura ' + Math.round(dura / 60) + ' minutos y termina para todos cuando el reloj llega a cero.';
     if (activa && ada && activa !== ada) t.push('Ahora está en juego «' + nombreAda(activa) + '». Al abrir la sala se cambia por el que elegiste; quien ya tenía abierta la página del juego debe recargarla.');
     const n = nivelDe(curso); if (b && n && b.level && !String(b.level).includes(n)) t.push('Este tema es de ' + b.level + ' y el curso es ' + curso + '. Revisa que sea el correcto.');

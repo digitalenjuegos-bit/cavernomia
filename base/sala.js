@@ -295,14 +295,13 @@ async function entrar({ sesion, personaje = '' }) {
     /* Después de terminar(): sigue mirando para que el puesto de la pantalla final no quede viejo. f(sala) en cada cambio y
        f(null) si el docente la cierra. Se detiene con el podio, con el cierre, o cuando sigue() dice que ya no hace falta. */
     async seguir(f, sigue = () => true) {
-      let avisada = false;
       while (!cerrada) {
         await dormir(4000); if (!sigue()) return;
         try {
           if (!(await mirar())) { f(null); darPodio(true); return; }
           f(ultima); if (ultima.estado === 'fin') { darPodio(); return; }
           /* El último envío pudo perderse sin internet: se repite hasta que la sala lo tenga */
-          if (!(ultima.yo && ultima.yo.fin) && !avisada) { avisada = true; await enviar({ fin: true }).catch(() => { avisada = false; }); }
+          if (!(ultima.yo && ultima.yo.fin)) await enviar({ fin: true });
         } catch (err) {}
       }
     }
