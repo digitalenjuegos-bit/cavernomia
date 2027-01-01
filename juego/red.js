@@ -28,7 +28,7 @@ export function leerFoto(t) {
     ev: partir(a[7], ';').map(e => { const b = e.split(','); return { n: N(b[0]), k: b[1], a: b.slice(2).map(N) }; }) };
 }
 function aplicarFoto(m, f, mem, yo) {
-  if (f.zona > m.zona) { m.irA(f.zona); m.hechos = Math.max(m.hechos, 0); mem.lista = false; } if (f.zona < m.zona) return;
+  if (f.zona > m.zona) { if (m.sinPlan(f.zona)) { m.pideZona = f.zona; return; }   /* llega con el registro de la tribu, por la misma vía que esta foto */ m.irA(f.zona); m.hechos = Math.max(m.hechos, 0); mem.lista = false; } if (f.zona < m.zona) return;
   m.salidos = Math.max(m.salidos, f.salidos); const ya = new Map(m.malos.map(e => [e.id, e]));
   m.malos = f.malos.map(q => { const e = ya.get(q.id); if (!e) return { ...q, tx: q.x, ty: q.y, t: 0, toque: 0 }; if (q.hp < e.hp) e.toque = 0.12; Object.assign(e, { tx: q.x, ty: q.y, vx: q.vx, dir: q.dir, hp: q.hp, acc: q.acc, n: q.n, lento: q.lento, quema: q.quema }); return e; });
   if (f.jefe) { const j = m.jefe; if (!j) { m.jefe = { ...f.jefe, tx: f.jefe.x, ty: f.jefe.y, tg: f.jefe.g, vy: 0, toque: 0 }; m.ev.push({ k: 'jefe', i: m.nivel.i }); }
@@ -41,13 +41,15 @@ export function crearRed({ tribu, yo, mundo: m, oir, guardar, reservar = null, a
   let manda = -1, epoca = 0, seq = 0, ultima = -1, foto = null, oida = ahora(), envio = 0, envioM = 0, vuelo = 0, mem = { ev: 0 }, txt = '', latido = 0, abierta = false; const mios = new Map(), gente = new Map(); let sello = Date.now() % 1e7 * 10;
   m.lugar = yo;
   /* Registros únicos de la tribu, escritos solo si nadie lo hizo antes: «b» presupuesto de maderas, «d» proyecto elegido. Los decide el servidor, así que no importa quién coordine ni si se cae */
-  if (reservar) m.enTribu = true; let pidiendo = false, pedido = -1e9;
-  const unico = (k, t) => { if (t === undefined || t === null) return; if (k === 'b') { if (!m.presupuesto && (+t === 2 || +t === 4)) m.presupuesto = +t; } else m.confirma(t); };
-  const registrar = t => { if (!reservar || !abierta || pidiendo || t - pedido < 1200 || !m.nivel.taller || m.taller.hecho) return; const k = !m.presupuesto ? 'b' : m.taller.pide ? 'd' : ''; if (!k) return; const x = k === 'b' ? String(m.costo()) : m.decision(); pidiendo = true; pedido = t;
+  if (reservar) m.enTribu = true; let pidiendo = false, pedido = -1e9, pausa = 1200;
+  const unico = (k, t) => { if (t === undefined || t === null) return; if (k === 'b') { if (!m.presupuesto && (+t === 2 || +t === 4)) m.presupuesto = +t; } else if (k[0] === 'z') m.fija(+k[1], +t); else if (k === 'r' || k[0] === 'c') m.anota(k, t); else m.confirma(t); };
+  /* «z1» a «z4»: tamaño de cada zona en las sesiones con reloj. Lo propone cualquiera al caer el jefe (o al llegar tarde) y vale el primero */
+  const zonaPorFijar = () => { const z = m.venceT ? m.zona + 1 : m.pideZona || [...m.provisionales][0] || 0; return z && (m.sinPlan(z) || m.esProvisional(z)) ? z : 0; };
+  const registrar = t => { if (!reservar || !abierta || pidiendo || t - pedido < pausa) return; const z = zonaPorFijar(), W = m.nivel.taller && !m.taller.hecho, k = z ? 'z' + z : !W ? '' : !m.presupuesto ? 'b' : m.taller.pide ? 'd' : '', lib = k ? null : m.porAnotar(); if (lib) { const [c, v] = lib; pidiendo = true; pedido = t; pausa = 1200; reservar(tribu + '/' + c, v).then(si => { pausa = si ? 250 : 500; if (si) unico(c, v); }).catch(() => {}).finally(() => { pidiendo = false; }); return; } if (!k) return; pausa = 1200; const x = z ? String(m.tramos[z] || m.propuesta(z)) : k === 'b' ? String(m.costo()) : m.decision(); pidiendo = true; pedido = t;
     reservar(tribu + '/' + k, x).then(si => { if (si) unico(k, x); }).catch(() => {}).finally(() => { pidiendo = false; }); };   /* si otro llegó antes, su valor llega por «oir»; si falló la red, se vuelve a intentar */
   const cerrar = oir(String(tribu), (r, d) => { abierta = true;
-    if (r === '/') { if (d) { unico('b', d.b); unico('d', d.d); } if (d && d.e) recibe(d.e); if (d && d.m) (Array.isArray(d.m) ? d.m.map((t, s) => [s, t]) : Object.entries(d.m)).forEach(([s, t]) => t && mios.set(N(s), t)); }
-    else if (r === '/b' || r === '/d') unico(r[1], d); else if (r === '/e') recibe(d); else if (r.startsWith('/m/')) { const s = N(r.slice(3)); if (d) mios.set(s, d); } });
+    if (r === '/') { if (d) { unico('b', d.b); unico('d', d.d); [1, 2, 3, 4].forEach(z => unico('z' + z, d['z' + z])); unico('r', d.r); for (let n = 1; n < 10; n++) unico('c' + n, d['c' + n]); } if (d && d.e) recibe(d.e); if (d && d.m) (Array.isArray(d.m) ? d.m.map((t, s) => [s, t]) : Object.entries(d.m)).forEach(([s, t]) => t && mios.set(N(s), t)); }
+    else if (r === '/b' || r === '/d') unico(r[1], d); else if (/^\/(z[1-4]|r|c[1-9])$/.test(r)) unico(r.slice(1), d); else if (r === '/e') recibe(d); else if (r.startsWith('/m/')) { const s = N(r.slice(3)); if (d) mios.set(s, d); } });
   function recibe(d) { const f = leerFoto(d); if (!f) return; if (f.epoca < epoca || (f.epoca === epoca && manda >= 0 && f.de > manda)) return;
     if (f.de === yo) { if (m.modo !== 'manda' && !txt) epoca = f.epoca; return; }                    /* mi propia foto, de antes de recargar */
     if (f.epoca > epoca || f.de !== manda) { epoca = f.epoca; manda = f.de; ultima = -1; } if (f.seq <= ultima) return; ultima = f.seq; foto = f; }

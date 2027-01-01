@@ -9,6 +9,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 
 import { repartir } from '../juego/tribus.js';
+import { DURACIONES, MINUTOS_DEFECTO, estimar } from '../juego/sesion.js';
 const FIG = ['roco', 'uma', 'tuga', 'kiru', 'brasa', 'lago'];
 export const JUEGO = {
   id: 'cavernomia',          /* minúsculas y guiones; nunca cambiarlo con notas guardadas */
@@ -22,6 +23,9 @@ export const JUEGO = {
   /* Sala en línea: tribus de hasta 5 que se ven en vivo. Sin punto extra: la nota sale solo de los aciertos */
   sala: { orden: 'puntos', reloj: 'visible', adelanto: 7000, rotulo: 'Vas', valor: j => j.puntos + (j.puntos === 1 ? ' punto' : ' puntos'), detalle: j => j.puntos + (j.puntos === 1 ? ' punto' : ' puntos'),
     equipos: repartir,
+    /* El docente elige los minutos al abrir la sala; el recorrido se ajusta solo (juego/sesion.js) */
+    tiempos: { campos: [{ clave: 'min', etiqueta: '3 · Duración de la partida', opciones: DURACIONES.map(m => [m, m + ' minutos']), defecto: MINUTOS_DEFECTO }],
+      calcular: (v, a, preguntas) => estimar(v.min, preguntas, Number(a.zonas) || 0) },
     regla: 'Juegan en tribus de hasta cuatro, armadas al azar. Toda la tribu se ve en la misma pantalla y cruza unida: responde en los tótems, vence a los enemigos y derriba al jefe de cada zona. Gana la tribu con mejor promedio de puntos. La nota sale solo de los aciertos.',
     podio: { dir: 'juego/podio/', figuras: FIG.concat(...[1, 2, 3, 4].map(c => FIG.map(p => p + '-' + c))),   /* «roco-2»: Roco con otra cinta */
       nombres: { roco: 'Roco', uma: 'Uma', tuga: 'Tuga', kiru: 'Kiru', brasa: 'Brasa', lago: 'Lago' } } },
@@ -32,7 +36,7 @@ export const JUEGO = {
   ],
   ajustesExtra: [
     { clave: 'velocidad', etiqueta: 'Velocidad de respuesta en el ranking (no afecta la nota)', opciones: [['60', 'Cuenta, máximo 60 s por pregunta'], ['90', 'Cuenta, máximo 90 s por pregunta'], ['120', 'Cuenta, máximo 2 min por pregunta'], ['180', 'Cuenta, máximo 3 min por pregunta'], ['no', 'No cuenta']], defecto: '90' },
-    { clave: 'zonas', etiqueta: 'Zonas del recorrido, cada una con su jefe (en todas aparecen las mismas preguntas)', opciones: [['auto', 'Automático: 3 a 5 según las preguntas'], ['2', '2 zonas: recorrido corto'], ['3', '3 zonas'], ['4', '4 zonas'], ['5', '5 zonas']], defecto: 'auto' },
+    { clave: 'zonas', etiqueta: 'Zonas del recorrido, cada una con su jefe (en todas aparecen las mismas preguntas)', opciones: [['auto', 'Automático: 3 a 5 según el tiempo de la sala o las preguntas'], ['2', '2 zonas: recorrido corto'], ['3', '3 zonas'], ['4', '4 zonas'], ['5', '5 zonas']], defecto: 'auto' },
     { clave: 'rivales', etiqueta: 'Dificultad de enemigos y jefes (no cambia las preguntas ni la nota)', opciones: [['suave', 'Suave'], ['normal', 'Normal'], ['dificil', 'Difícil']], defecto: 'normal' }
   ]
 };

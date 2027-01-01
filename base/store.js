@@ -108,8 +108,18 @@ export const saveSalaQuien = (jid, txt) => fb(G + 'sala/quien/' + jid, 'PUT', tx
 /* Batalla en directo entre equipos (juegos con JUEGO.sala.equipos): textos cortos que se pisan, y aviso inmediato de cada cambio */
 export const saveArena = (ruta, txt) => fb(G + 'sala/arena/' + ruta, 'PUT', txt, MUDO);
 /* Reserva: escribe solo si nadie lo hizo antes. true = es tuya; false = otro llegó primero. Sin red, lanza error */
-export async function reservarArena(ruta, txt) {
-  const r = await fetch(await firmar(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + G + 'sala/arena/' + ruta + '.json'), { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'if-match': 'null_etag' }, body: JSON.stringify(txt), signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined });
+export const reservarArena = (ruta, txt) => reservar('arena/' + ruta, txt);
+export const reservarSalaCampo = (campo, v) => reservar('viva/' + campo, v);
+/* Cambia un campo de la sala solo si todavía vale `de` (ETag de Firebase). false = alguien lo cambió antes */
+export async function cambiarSalaCampo(campo, de, a) {
+  const url = await firmar(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + G + 'sala/viva/' + campo + '.json'), plazo = () => (AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined);
+  const r = await fetch(url, { cache: 'no-store', headers: { 'X-Firebase-ETag': 'true' }, signal: plazo() }); if (!r.ok) throw new Error('lectura ' + r.status);
+  const marca = r.headers.get('ETag'); if (!marca) throw new Error('el servidor no confirmó el cambio'); if ((await r.json()) !== de) return false;
+  const w = await fetch(url, { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'if-match': marca }, body: JSON.stringify(a), signal: plazo() });
+  if (w.status === 412) return false; if (!w.ok) throw new Error('cambio ' + w.status); return true;
+}
+async function reservar(ruta, txt) {
+  const r = await fetch(await firmar(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + G + 'sala/' + ruta + '.json'), { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'if-match': 'null_etag' }, body: JSON.stringify(txt), signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined });
   if (r.status === 412) return false; if (!r.ok) throw new Error('reserva ' + r.status); return true;
 }
 export const soltarArena = ruta => fb(G + 'sala/arena/' + ruta, 'DELETE');

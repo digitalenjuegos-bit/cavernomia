@@ -10,7 +10,9 @@ export const valor = j => JUEGO.sala && JUEGO.sala.valor ? JUEGO.sala.valor(j) :
    cambie de ventana. Solo en juegos con JUEGO.sala.reloj: 'visible'. Devuelve cómo pararlo */
 export function relojSala(sala, e) {
   e.hidden = true; if (!JUEGO.sala || JUEGO.sala.reloj !== 'visible' || !sala || !sala.hora) return () => {};
-  const ver = () => { const s = Math.max(0, Math.floor((sala.hora() - sala.inicio) / 1000)); e.hidden = false; e.textContent = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  /* Partida con duración: cuenta hacia atrás y cambia de color en el último minuto. Si el docente suma o quita minutos, se ajusta */
+  let dura = sala.dura || 0; sala.alCambiar(s => { if (s && s.dura) dura = s.dura; });
+  const ver = () => { let s = Math.max(0, Math.floor((sala.hora() - sala.inicio) / 1000)); if (dura) { s = Math.max(0, Math.min(dura, Math.ceil(dura - (sala.hora() - sala.inicio) / 1000))); e.classList.toggle('poco', s <= 60); } e.hidden = false; e.textContent = (dura ? '⏳ ' : '⏱ ') + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   ver(); const h = setInterval(ver, 250); sala.alCambiar(s => { if (s && s.estado === 'fin') clearInterval(h); });
   return () => clearInterval(h);
 }

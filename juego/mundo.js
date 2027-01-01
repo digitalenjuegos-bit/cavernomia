@@ -3,6 +3,7 @@
    Unidades: metros y segundos. x avanza a la derecha, y sube. Cada equipo mueve su propio cuerpo y decide el daño que
    recibe; quien «manda» en la tribu lleva enemigos y jefes (ver red.js). La nota nunca depende de nada de este archivo.
    ══════════════════════════════════════════════════════════════════════════ */
+import { tramosValidos, topeTramos, faseFeria } from './sesion.js';
 import { crearMercado, BRIO_X } from './mercado.js';
 export const GRAV = 34, SALTO = 14.2, DOBLE = 12.4, VEL = 7, PASO = 1 / 60, VIDA = 6, ALTO = 1.5, MEDIO = 0.36;
 export const ESPERA_TOTEM = 40, CORREA = 17, ESPERA_JEFE = 7, RITMO = 20, DESCANSO = 5;
@@ -59,6 +60,12 @@ export const PEAJE = 10, PEAJE_C = 1, CORREA_PASO = 38, VECINOS = [60, 15], PASO
    escalera al atajo (1) o taller de herramientas (2). Solo: tres maderas y proyectos de dos. Nunca alcanza para ambos y el camino de abajo siempre está abierto.
    Cada madera guarda [versión, sitio]: gana la versión más alta y, si empatan, el sitio mayor; así todos llegan a lo mismo sin que nadie mande. */
 export const FILO = 40, FILO_X = 2, MADERAS = 6, TALLER_IDEA = 'Tenemos recursos limitados. ¿Qué construiremos? La madera alcanza para un solo proyecto: la escalera o el taller.', COSTO_OP = 'El costo de oportunidad es la mejor alternativa a la que renuncias cuando eliges.';
+/* ══════════ La carrera contra los precios ══════════  (versión de pruebas, solo en el Río de la Inflación) Doce monedas de la tribu, tres puestos y precios que suben en tres fases.
+   Todo sale de un libro común: «r» (cuándo empezó y cuánto dura cada fase) y «c1», «c2»… (una compra o una bolsa de monedas por renglón). Cada renglón se escribe una sola vez y
+   lleva producto y precio juntos: quien logra escribir el siguiente ya conocía todos los anteriores, así que el saldo nunca queda en negativo ni se compra dos veces lo mismo.
+   Varios compañeros pueden comprar a la vez en puestos distintos. Una tribu rápida puede completar la cesta antes de la primera subida. Con las tres bolsas siempre alcanza, aun a los precios más altos. */
+export const PRODUCTOS = [{ id: 'madera', nombre: 'Madera', p: [2, 3, 4] }, { id: 'cuerda', nombre: 'Cuerda', p: [3, 4, 6] }, { id: 'provisiones', nombre: 'Provisiones', p: [3, 5, 8] }];
+export const MONEDAS = 12, BOLSA = 2, VIGENCIA = 4, SOLO_X = 1.3, FERIA_IDEA = 'Tenemos 12 monedas. Consigamos los suministros antes de que aumenten los precios.';
 const cuenta = k => (k & 1) + (k >> 1 & 1) + (k >> 2 & 1);
 export const CRUJE = 0.8, VUELVE = 3.4, LARGO_T = 5.4;
 export const colgadoEn = (p, t) => { const a = 0.74 * Math.sin(1.55 * t + p.f); return { a, x: p.x + LARGO_T * Math.sin(a), y: p.y + 7 - LARGO_T * Math.cos(a) }; };
@@ -88,9 +95,9 @@ export const CANTIDAD = [8, 9, 10, 11, 12], POR_AMIGO = 2, VIDA_AMIGO = 0.15, TO
 const SEPARA = [0, 7, 3.2, 2.3, 2.2];   /* metros entre los de un grupo: al principio llegan casi de uno en uno */
 const Lz = 'acaparador', Co = 'preciosaurio', Vo = 'especulo', Ro = 'rodador', La = 'ladron', Ba = 'barrera', Gl = 'globo', Fr = 'freno', In = 'interes';
 const GRUPOS = [[[Co], [La], [Lz]], [[Vo, Ba], [Co, Vo], [Vo, Lz]], [[Ro, Lz], [Co, Vo], [Gl, Co]], [[Fr, Co, Vo], [Ro, Lz, Vo], [Fr, Ro]], [[In, Lz, Vo], [Co, Ro, Vo], [In, Vo]]];
-function poblar(i, S, T, arena, E, calma, peligros) {
-  const tramos = T.map((t, k) => ({ a: k ? T[k - 1].puerta + 4 : 11, b: t.x - 7 })).filter(q => q.b - q.a > 3), util = tramos.reduce((n, q) => n + q.b - q.a, 0); if (!util) return;
-  const f = arena.x0 / 122, punto = u => { let d = u * util; for (const q of tramos) { if (d <= q.b - q.a) return [q.a + d, q]; d -= q.b - q.a; } const q = tramos.at(-1); return [q.b, q]; };
+function poblar(i, S, T, arena, E, calma, peligros, quieto = null) {   /* quieto: de dónde a dónde va el mercado, que es un lugar tranquilo y no cuenta para la cantidad */
+  const tramos = T.map((t, k) => ({ a: k ? T[k - 1].puerta + 4 : 11, b: t.x - 7 })).flatMap(q => (quieto && quieto[0] > q.a && quieto[1] < q.b ? [{ a: q.a, b: quieto[0] }, { a: quieto[1], b: q.b }] : [q])).filter(q => q.b - q.a > 3), util = tramos.reduce((n, q) => n + q.b - q.a, 0); if (!util) return;
+  const f = (arena.x0 - (quieto ? quieto[1] - quieto[0] : 0)) / 122, punto = u => { let d = u * util; for (const q of tramos) { if (d <= q.b - q.a) return [q.a + d, q]; d -= q.b - q.a; } const q = tramos.at(-1); return [q.b, q]; };
   /* busca suelo firme cerca, sin salir del tramo ni ponerse encima de otro */
   const huecos = S.slice(1).map((o, k) => ({ x: (S[k].x1 + o.x0) / 2, w: o.x0 - S[k].x1, y: Math.max(S[k].y, o.y) })).filter(h => h.w > 1.5 && !(h.x > calma[0] && h.x < calma[1]));
   const pone = (tipo, x, q, mas) => { if (tipo === Vo && i) { const h = huecos.filter(h => h.x > q.a && h.x < q.b && Math.abs(h.x - x) < 11 && !E.some(e => e.tipo === Vo && Math.abs(e.x - h.x) < 3)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0]; if (h) { E.push({ tipo, x: +(h.x + 1.5).toFixed(2), y: h.y + 4, mas }); return true; } }   /* el volador acecha sobre los huecos: ahí es donde exige */
@@ -101,8 +108,9 @@ function poblar(i, S, T, arena, E, calma, peligros) {
   const par = Math.max(1, Math.round(POR_AMIGO * f)); for (let c = 1; c <= 3; c++) for (let k = 0; k < par; k++) { const [x, q] = punto(((c - 1 + k * 3 + 0.9) / (par * 3)) % 1), G = GRUPOS[i][(k + c) % GRUPOS[i].length]; coloca(G[(c + k) % G.length], x + 1.2, q, c); }
 }
 /* ══════════ Niveles: iguales para toda la tribu (misma semilla) ══════════ */
-export function crearNivel(i, totems, desde, semilla) {
-  const r = azarDe(semilla + '|' + i), S = [], R = [], T = [], E = [], F = [], G = [], C = [], O = []; let x = -4, y = 0;
+/* tam: tramos antes de cada tótem en las sesiones con reloj (juego/sesion.js). Con 0, el recorrido normal de siempre */
+export function crearNivel(i, totems, desde, semilla, tam = 0) {
+  const r = azarDe(semilla + '|' + i + (tam ? '|t' + tam : '')), S = [], R = [], T = [], E = [], F = [], G = [], C = [], O = []; let x = -4, y = 0;
   const suelo = w => { const u = S.at(-1); if (u && u.y === y && Math.abs(u.x1 - x) < 1e-6) u.x1 = x + w; else S.push({ x0: x, x1: x + w, y }); x += w; }, hueco = w => { x += w; };
   const repisa = (a, b, h, mas = {}) => { R.push({ x0: a, x1: b, y: h, ...mas }); return h; }, fruta = (a, b) => F.push({ x: a, y: b, t: Math.floor(r() * 5) });
   const tramos = {
@@ -119,6 +127,12 @@ export function crearNivel(i, totems, desde, semilla) {
     marea(n) { suelo(4); const a = x, s = +(r() * 6).toFixed(2), B = (d, h, k) => repisa(a + d, a + d + 2.8, y + h, { sube: n ? 1.15 : 0.7, vel: 1.25, f: s + k * 1.7 }); if (!n) { hueco(8.6); B(1, 0.3, 0); B(4.9, 0.3, 1); fruta(a + 6.3, y + 2.6); } else { hueco(12.4); B(1, 0.4, 0); B(4.8, 0.7, 1); B(8.6, 0.4, 2); fruta(a + 6.2, y + 3.4); fruta(a + 10, y + 3); } suelo(4.5); },
     hielo(n) { suelo(4); const a = x, H = n ? [0.2, 1.1, 1.9, 0.8] : [0.1, 0.1]; hueco(H.length * 2.9 + 0.8); H.forEach((h, k) => { repisa(a + 0.8 + k * 2.9, a + 2.9 + k * 2.9, y + h, { hielo: true, toca: null }); if (k) fruta(a + 1.85 + k * 2.9, y + h + 1.1); }); suelo(4.5); },
     fuego(n) { const a = x, s = +(r() * 11).toFixed(2); suelo(n ? 17 : 13); (n ? [4, 8.5, 13] : [6.5]).forEach((d, k) => O.push({ que: 'fuego', x: a + d, y, t: s - k * 1.3 })); if (n) { fruta(a + 6.2, y + 1.1); fruta(a + 10.7, y + 1.1); } else fruta(a + 9, y + 1.1); } };
+  /* Tramos de exploración, solo en sesiones con reloj: el camino de abajo siempre está abierto y por arriba hay más fruta */
+  Object.assign(tramos, {
+    torre() { const a = x; suelo(17); repisa(a + 2.5, a + 5.5, y + 2.4); repisa(a + 6.5, a + 9.3, y + 4.8); repisa(a + 2.6, a + 5.6, y + 7.1); repisa(a + 10.4, a + 15, y + 6.9); [3.4, 4.6].forEach(d => fruta(a + d, y + 8.1)); [11.6, 12.8, 14].forEach(d => fruta(a + d, y + 7.9)); },
+    copas() { const a = x; suelo(8); hueco(2.6); suelo(9); hueco(2.6); suelo(6.5); repisa(a + 3.5, a + 6.5, y + 2.5); repisa(a + 7.6, a + 12.4, y + 4.7); repisa(a + 14, a + 18.2, y + 5.3); repisa(a + 19.8, a + 23.6, y + 4.1); [9, 10.8, 15.2, 17, 21.6].forEach((d, k) => fruta(a + d, y + [5.7, 5.7, 6.3, 6.3, 5.1][k])); fruta(a + 15, y + 1.1); },
+    islas() { const y0 = y; suelo(4); [0.9, 0, 1.2].forEach((h, k) => { hueco(2.3 + r() * 0.5); y = y0 + h; suelo(4.2); fruta(x - 2.1, y + (k === 1 ? 2.8 : 1.1)); }); y = y0; suelo(4); },
+    terraza() { const y0 = y, a = x; suelo(3.5); y += 1.4; suelo(3.5); y += 1.4; suelo(9); repisa(x - 7.5, x - 4, y + 2.5); repisa(x - 3.2, x + 0.6, y + 4.6); fruta(x - 5.8, y + 3.5); fruta(x - 2, y + 5.6); fruta(x - 0.8, y + 5.6); y -= 1.4; suelo(3.5); y = y0; suelo(3.5); } });
   let paso = null;
   tramos.paso = () => { const a = x, y0 = y; suelo(19); repisa(a + 2.5, a + 6, y + 2.5); repisa(a + 7.5, a + 11, y + 5); repisa(a + 2, a + 5.4, y + 7.6); const alta = repisa(a + 13.2, a + 16.4, y + 8.3); repisa(a + 15, a + 19, y + 3); O.push({ que: 'tambor', x: a + 12.1, y });
     const b = x; hueco(14); repisa(b, b + 14, y, { peaje: true, no: true }); for (let k = 0; k < 3; k++) repisa(b + k * 14 / 3, b + (k + 1) * 14 / 3, y + 3, { tabla: k, no: true }); suelo(7); fruta(a + 4.2, y + 3.5); fruta(x - 3, y + 1.1); fruta(x - 4.6, y + 1.1);
@@ -128,25 +142,31 @@ export function crearNivel(i, totems, desde, semilla) {
     repisa(a + 16.5, a + 18.3, y + 1.5, { atajo: 1, no: true }); repisa(a + 17.9, a + 19.7, y + 3.1, { atajo: 1, no: true }); repisa(a + 19.3, a + 21.1, y + 4.7, { atajo: 1, no: true }); repisa(a + 21, a + 34.6, y + 5.6, { atajo: 2, no: true }); repisa(a + 26, a + 29, y + 9, { atajo: 2, no: true });
     hueco(2.9); fruta(a + 22.4, y + 2.6); suelo(4.4); hueco(2.9); suelo(5.4); fruta(a + 32.5, y + 1.1);
     taller = { x0: a, x1: x, y: y0, sitios: [null, { x: a + 17.2 }, { x: a + 12.4 }], maderas: [{ x: a + 3, y: y0 }, { x: a + 5.8, y: y0 + 2.5 }, { x: a + 9.2, y: y0 }, { x: a + 10.4, y: y0 + 4.9 }, { x: a + 3.5, y: y0 + 7.4 }, { x: a + 14.6, y: y0 + 7.2 }], premio: [[24, 6.7], [31, 6.7], [26.6, 10.1], [27.5, 10.1], [28.4, 10.1]].map(([d, h], k) => ({ x: a + d, y: y0 + h, t: k })) }; };
+  let feria = null;
+  tramos.feria = () => { const a = x, y0 = y; suelo(20); repisa(a + 3, a + 6.6, y + 2.5); repisa(a + 8.5, a + 12.3, y + 4.9); repisa(a + 3.2, a + 6.4, y + 7.3); repisa(a + 14, a + 18, y + 7.2);
+    const b = x; hueco(13); repisa(b + 1.2, b + 4.4, y + 6.8); repisa(b - 1.2, b + 2, y + 2.4); repisa(b + 4.4, b + 8.2, y + 2.4); repisa(b + 10.6, b + 14, y + 2.4); repisa(b + 4.8, b + 8.2, y + 0.2, { amp: 4.6, vel: 0.8, feria: true, no: true }); suelo(4); fruta(b + 11.8, y + 3.5);
+    feria = { x0: a, x1: x, y: y0, borde: b, otro: b + 13, puestos: [{ x: a + 13, y: y0 }, { x: a + 10.4, y: y0 + 4.9 }, { x: a + 16, y: y0 + 7.2 }], bolsas: [{ x: a + 4.6, y: y0 + 7.3 }, { x: b + 6.3, y: y0 + 2.4 }, { x: b + 2.8, y: y0 + 6.8 }], premio: [2.4, 4.6, 6.8, 9, 11.2].map((d, k) => ({ x: b + d, y: y0 + 1.3, t: k })) }; };
   const PROPIA = ['tambor', 'colgado', 'marea', 'hielo', 'fuego'][i];
   const MENU = [['llano', 'gradas', 'hueco', 'repisas', 'puente'], ['repisas', 'puente', 'gradas', 'llano', 'puente'], ['chorro', 'puente', 'hueco', 'repisas', 'chorro'], ['caidas', 'gradas', 'puente', 'repisas', 'caidas'], ['puente', 'caidas', 'chorro', 'hueco', 'gradas']][i].concat(i === 1 ? [] : PROPIA);
-  suelo(10); let ultimo = '';
-  const largo = totems <= 1 ? 4 : totems === 2 ? 3 : 2;   /* tramos antes de cada tótem: con pocas preguntas, más recorrido entre ellas */
+  if (tam > 2) MENU.push('torre', 'copas', 'islas', 'terraza');
+  suelo(10); let ultimo = '', antes = '';
+  const largo = tam || (totems <= 1 ? 4 : totems === 2 ? 3 : 2);   /* tramos antes de cada tótem: con pocas preguntas, más recorrido entre ellas */
   let veces = 0, calma = [0, 0];
   for (let k = 0; k < totems; k++) {
-    for (let q = 0; q < largo; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo); if (!k && !q) n = PROPIA; else if (i === 1 && !k && q === 1) n = 'paso'; else if (i === 0 && !k && q === 1) n = 'taller'; else if (k === totems - 1 && q === largo - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
+    const van = tam && !k && i < 3 ? Math.max(2, largo) : largo;   /* los retos del taller, del puente y del mercado siempre caben */
+    for (let q = 0; q < van; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo || (tam > 2 && n === antes)); antes = ultimo; if (!k && !q) n = PROPIA; else if (i === 1 && !k && q === 1) n = 'paso'; else if (i === 0 && !k && q === 1) n = 'taller'; else if (i === 2 && !k && q === 1) n = 'feria'; else if (k === totems - 1 && q === van - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
     y = 0; const a = x; suelo(9); T.push({ k: desde + k, x: a + 3.5, y, puerta: a + 7 });
   }
   suelo(3); const arena = { x0: x, x1: x + 25, y }; suelo(25); repisa(arena.x0 + 4.2, arena.x0 + 8.2, y + 3); repisa(arena.x1 - 8.2, arena.x1 - 4.2, y + 3);
-  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]).concat(paso ? [paso.borde - 4, paso.borde - 2.4, paso.borde - 0.8, paso.otro + 1] : [], taller ? [11, 13, 15, 17, 19, 20.5].map(d => taller.x0 + d) : []));
+  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]).concat(paso ? [paso.borde - 4, paso.borde - 2.4, paso.borde - 0.8, paso.otro + 1] : [], taller ? [11, 13, 15, 17, 19, 20.5].map(d => taller.x0 + d) : [], feria ? Array.from({ length: 15 }, (_, k) => feria.x0 + k * 2.7) : []), feria ? [feria.x0, feria.x1] : null);
   /* Pintura rupestre: una por zona, opcional y en alto (pide doble salto). Usa su propio azar para no alterar el resto del nivel */
   const rp = azarDe(semilla + '|pintura|' + i), lejos = p => p > 14 && p < arena.x0 - 6 && !T.some(t => p > t.x - 4 && p < t.puerta + 3) && !C.some(c => Math.abs(c.x - p) < 1.6) && !O.some(o => Math.abs(o.x - p) < (o.que === 'colgado' ? 5 : 2));
-  const sitios = [...R.filter(p => !p.amp && !p.sube && !p.hielo && !p.atajo && p.y <= 2.6).map(p => ({ x: (p.x0 + p.x1) / 2, y: p.y })), ...S.filter(s => s.y <= 1.5 && s.x1 - s.x0 > 4).map(s => ({ x: (s.x0 + s.x1) / 2, y: s.y }))].filter(q => lejos(q.x) && !(taller && q.x > taller.x0 - 1 && q.x < taller.x1 + 1)), q0 = sitios.length ? sitios[Math.floor(rp() * sitios.length)] : { x: arena.x0 - 3, y: 0 };
+  const sitios = [...R.filter(p => !p.amp && !p.sube && !p.hielo && !p.atajo && p.y <= 2.6).map(p => ({ x: (p.x0 + p.x1) / 2, y: p.y })), ...S.filter(s => s.y <= 1.5 && s.x1 - s.x0 > 4).map(s => ({ x: (s.x0 + s.x1) / 2, y: s.y }))].filter(q => lejos(q.x) && !(taller && q.x > taller.x0 - 1 && q.x < taller.x1 + 1) && !(feria && q.x > feria.x0 - 1 && q.x < feria.x1 + 1)), q0 = sitios.length ? sitios[Math.floor(rp() * sitios.length)] : { x: arena.x0 - 3, y: 0 };
   const pintura = paso ? { x: paso.alta.x, y: +(paso.alta.y + 5.3).toFixed(2), base: paso.alta.y } : { x: +q0.x.toFixed(2), y: +(q0.y + 5.3).toFixed(2), base: q0.y };
   E.sort((a, b) => a.x - b.x).forEach((e, n) => { e.id = n; }); F.forEach((f, n) => { f.id = n; });
-  return { i, suelos: S, repisas: R, totems: T, malos: E, frutas: F, chorros: G, caidas: C, obst: O, calma, paso, taller, pintura, arena, inicio: { x: 1, y: 0 }, largo: x };
+  return { i, tam, suelos: S, repisas: R, totems: T, malos: E, frutas: F, chorros: G, caidas: C, obst: O, calma, paso, taller, feria, pintura, arena, inicio: { x: 1, y: 0 }, largo: x };
 }
-export const crearNiveles = (N, pide, semilla) => { const Z = cuantasZonas(N, pide); let d = 0; return reparto(N, Z).map((t, i) => { const n = crearNivel(Z === 1 ? 0 : Z < 5 ? [0, 1, 2, 4][Z === 3 && i === 2 ? 3 : i] : i, t, d, semilla); d += t; return n; }); };
+export const crearNiveles = (N, pide, semilla, tramos = null) => { const Z = cuantasZonas(N, pide); let d = 0; return reparto(N, Z).map((t, i) => { const n = crearNivel(Z === 1 ? 0 : Z < 5 ? [0, 1, 2, 4][Z === 3 && i === 2 ? 3 : i] : i, t, d, semilla, tramos ? tramos[i] || tramos[0] : 0); d += t; return n; }); };
 export const repisaEn = (p, t) => { const d = p.amp ? p.amp * Math.sin(p.vel * t) : 0; return [p.x0 + d, p.x1 + d]; };
 /* Chorro: 1,3 s arriba de cada 3,2 · Caída: avisa 0,8 s, cae 0,45 y descansa */
 export const chorroOn = (g, t) => (t + g.x * 0.37) % 3.2 < 1.3;
@@ -154,9 +174,12 @@ export const caidaEn = (c, t) => { const q = (t + c.t) % 3.4; return q < 0.8 ? {
 /* Dónde caen las rocas de la lluvia de un jefe */
 export const lluvia = (j, a) => { const r = azarDe('ll' + j.s); return Array.from({ length: 6 }, (_, i) => ({ x: a.x0 + 1.5 + (a.x1 - a.x0 - 3) * (i + 0.15 + r() * 0.7) / 6, t: DUDA + (i % 3) * 0.32 })); };
 
+/* Segundos que se espera el tamaño de la próxima zona si falla internet; después se sigue con uno provisional */
+export const ESPERA_PLAN = 20;
 /* ══════════ Mundo ══════════ */
-export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona = 0, hechos = 0, reloj = null }) {
-  const niveles = crearNiveles(N, zonas, semilla), dif = NIVELES[nivel] || 1;
+/* tramos: solo en sesiones con reloj. Lista con los tramos por tótem de cada zona ya decidida; las demás quedan pendientes hasta llegar a ellas */
+export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona = 0, hechos = 0, reloj = null, tramos = null, provisionales = [], ganado = 0, credito = 0 }) {
+  const niveles = crearNiveles(N, zonas, semilla, tramos), dif = NIVELES[nivel] || 1;
   const m = {
     N, niveles, zona: 0, t: 0, modo: 'solo', ev: [], diario: [], acciones: [], nEv: 1, nAc: 1, otros: new Map(), hechos, malos: [], salidos: 0, jefe: null, tiros: [], balas: [], frutas: [], lluviaFrutas: [], puesto: [], merc: null, final: false, venceT: 0, puertaT: {}, idTiro: 1,
     compania: 1, presupuesto: 0, enTribu: false, puntos: 0, golpes: 0, vencidos: 0, cansancios: 0, comidas: 0, pisotones: 0, ayudas: 0, firmes: 0, logrosM: new Set(), pinturas: new Set(), vistos: new Set(), cansZ: 0, nGesto: Math.floor(Math.random() * 9e5),
@@ -174,7 +197,20 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
   m.debil = () => 5 + (m.zona ? niveles[m.zona - 1].i : 4);   /* a cada jefe le duele más el arma del anterior; al primero, la del último */
   const energia = n => { yo.ener = Math.min(ENERGIA, yo.ener + n); };
 
-  m.irA = (z, h = m.hechos) => { m.zona = Math.max(0, Math.min(niveles.length - 1, z)); m.hechos = h; m.malos = []; m.salidos = 0; m.jefe = null; m.tiros = []; m.balas = []; m.venceT = 0; m.puertaT = {}; m.lluviaFrutas = []; m.puesto = []; m.merc = null; m.cansZ = 0; yo.brio = 0; m.obra = { mask: 0, lleva: -1, pago: false, t: 0, hecho: false }; m.taller = { reg: Array.from({ length: MADERAS }, () => [0, 0]), lleva: -1, hecho: 0, aporto: false, filo: 0, tomo: false, premio: false, pide: 0, acta: '' }; m.frutas = m.nivel.frutas.map(f => ({ ...f }));
+  /* Sesiones con reloj: el tamaño de cada zona se decide una sola vez, antes de entrar. Una zona empezada no cambia nunca; la única
+     excepción es quien se quedó sin internet y siguió con un tamaño provisional: al volver toma el de su tribu y reaparece en su último tótem */
+  m.tramos = tramos ? niveles.map((_, i) => tramos[i] || 0) : null; m.pideZona = 0; m.propone = null; const prov = m.provisionales = new Set(tramos ? provisionales.filter(z => tramos[z]) : []); m.ganado = ganado; m.credito = credito;
+  /* Puntos de aventura de esta zona. Si hay que rehacerla al volver con la tribu, lo ya ganado en ella no se cobra dos veces.
+     ganado y credito se guardan con el avance: recargar entre medio tampoco lo permite */
+  const gana = n => { const u = Math.min(m.credito, n); m.credito -= u; m.ganado += n - u; m.puntos += n - u; };
+  m.sinPlan = z => !!m.tramos && z > 0 && z < niveles.length && !m.tramos[z];
+  /* Tres estados por zona: pendiente (sinPlan), provisional (en la lista, que se guarda con el avance) y confirmada por el servidor, que siempre manda */
+  m.esProvisional = z => prov.has(z);
+  m.fija = (z, n, temporal = false) => { n = Number(n); const L = niveles[z]; if (!m.tramos || !L || !z || !tramosValidos(n, L.totems.length)) return false;
+    if (m.tramos[z]) { if (!prov.has(z) || temporal) return false; prov.delete(z); ve('confirma', { z }); if (m.tramos[z] === n) return true; } else if (temporal) prov.add(z);
+    m.tramos[z] = n; niveles[z] = crearNivel(L.i, L.totems.length, L.totems[0].k, semilla, n); if (m.pideZona === z) m.pideZona = 0; ve('plan', { z, n }); if (m.zona === z) { const g = m.ganado, V = { vida: yo.vida, ener: yo.ener }; m.irA(z); m.ganado = g; m.credito = g; Object.assign(yo, V); } return true; };
+  const propia = m.propuesta = z => { const n = (m.propone && m.propone(z)) || m.tramos[0]; return Math.max(1, Math.min(topeTramos(niveles[z].totems.length), Math.round(n) || 1)); };
+  m.irA = (z, h = m.hechos) => { if (m.sinPlan(z)) m.fija(z, propia(z), m.enTribu); m.ganado = 0; m.credito = 0; m.zona = Math.max(0, Math.min(niveles.length - 1, z)); m.hechos = h; m.malos = []; m.salidos = 0; m.jefe = null; m.tiros = []; m.balas = []; m.venceT = 0; m.puertaT = {}; m.lluviaFrutas = []; m.puesto = []; m.merc = null; m.cansZ = 0; yo.brio = 0; m.obra = { mask: 0, lleva: -1, pago: false, t: 0, hecho: false }; m.taller = { reg: Array.from({ length: MADERAS }, () => [0, 0]), lleva: -1, hecho: 0, aporto: false, filo: 0, tomo: false, premio: false, pide: 0, acta: '' }; m.feriaP = false; m.frutas = m.nivel.frutas.map(f => ({ ...f }));
     Object.assign(yo, { x: m.nivel.inicio.x, y: 0, vx: 0, vy: 0, suelo: true, dir: 1, inv: 1.5, atras: 0, burbuja: 0, cansado: 0, seguro: { x: 1, y: 0 } }); yo.vida = Math.max(yo.vida, VIDA);
     /* quien vuelve a entrar aparece en su último tótem */
     const T = m.nivel.totems.filter(t => t.k < h).at(-1); if (T) { yo.x = T.x; yo.seguro = { x: T.x, y: 0 }; m.salidos = m.nivel.malos.filter(e => e.x < T.x + 3).length; } ve('zona', { z: m.zona }); };
@@ -215,7 +251,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
   m.aplicarGolpe = (id, dano, quien, arma = 0) => { const A = ARMAS[arma] || ARMAS[0];
     if (id === 'j') { const j = m.jefe; if (!j || j.acc === 'entra' || j.acc === 'cae' || !(j.hp > 0)) return; if (j.hp / j.max < 1 - (j.vt ?? 99) / RITMO) dano *= arma && arma === m.debil() ? 0.8 : 0.25; if (arma && arma === m.debil() && !(j.aguanta > m.t) && ['quieto', 'anda', 'lanza', 'lluvia'].includes(j.acc)) { j.aguanta = m.t + 5; j.acc = 'choca'; j.t = 0; j.s++; j.ya = 0; }   /* el arma que le duele lo marea, como mucho cada 5 s */ if (A.quema) j.quema = { n: 0, t: 0.6 };   /* coraza: con armas fuertes o tribu grande la pelea dura lo justo para vivir el concepto */ j.hp = Math.max(0, +(j.hp - dano).toFixed(1)); j.toque = 0.12; if (!j.hp) { j.acc = 'cae'; j.t = 0; m.balas = []; dice('vence', {}); } return; }
     const e = m.malos.find(q => q.id === id); if (!e) return; if (A.enfria) e.lento = A.enfria; if (A.quema) e.quema = { n: 0, t: 0.6, quien }; e.hp -= dano; e.toque = 0.15; if (e.hp <= 0) { m.malos = m.malos.filter(q => q !== e); dice('cae', { id, tipo: e.tipo, x: e.x, y: e.y, quien, niv: e.n || 0 });   /* nunca «n»: es el número de orden del aviso */ m.caeMalo(e, quien); } };
-  m.caeMalo = (e, quien) => { ve('derrota', { x: e.x, y: e.y, tipo: e.tipo, mio: quien === 'yo' }); if (e.tipo === 'ladron' && !e.n) { m.lluviaFrutas.push({ x: +e.x.toFixed(2), y: e.y + 1, vy: 6, t: (e.id || 0) % 5 }); ve('mercado', { que: 'rescata', x: e.x, y: e.y + 1 }); } if (quien === 'yo') { m.puntos += TIPOS_E[e.tipo].puntos; m.vencidos++; } };
+  m.caeMalo = (e, quien) => { ve('derrota', { x: e.x, y: e.y, tipo: e.tipo, mio: quien === 'yo' }); if (e.tipo === 'ladron' && !e.n) { m.lluviaFrutas.push({ x: +e.x.toFixed(2), y: e.y + 1, vy: 6, t: (e.id || 0) % 5 }); ve('mercado', { que: 'rescata', x: e.x, y: e.y + 1 }); } if (quien === 'yo') { gana(TIPOS_E[e.tipo].puntos); m.vencidos++; } };
   /* El escudo solo para lo que llega de frente. El lanzamiento fuerte lo rompe */
   const tapa = (e, q) => e.tipo === 'barrera' && e.acc !== 'abre' && !q.carga && !q.A.abanico && q.vx * e.dir < 0;
   const contra = (x, y, r) => { for (const e of m.malos) { const E = cajaE(e); if (Math.abs(e.x - x) < E.w + r && y > e.y - r && y < e.y + E.h + r) return e.id; } const j = m.jefe; if (j && j.hp > 0 && j.acc !== 'entra') { const c = cajaJefe(j); if (Math.abs(j.x - x) < c.w + r * 0.6 && y > c.y - r && y < c.y + c.h + r * 0.5) return 'j'; } return null; };
@@ -291,13 +327,13 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
   /* ── Burbuja: alcanza a la tribu cuando alguien queda muy atrás ── */
   m.burbuja = (x, y, cruza = false) => { yo.burbuja = 0.9; yo.bx = yo.x; yo.by = yo.y; yo.ax = x; yo.ay = y; yo.atras = 0; ve('burbuja', { x: yo.x, y: yo.y, cruza }); };
   /* En el tramo del puente la tribu puede separarse más: hay dos rutas y troncos por buscar */
-  const correa = x => { const P = m.nivel.paso, W = m.nivel.taller; return (P && x > P.x0 - 2 && x < P.otro + 1) || (W && x > W.x0 - 2 && x < W.x0 + 21) ? CORREA_PASO : CORREA; };
+  const correa = x => { const P = m.nivel.paso, W = m.nivel.taller, K = m.nivel.feria; return (K && x > K.x0 - 2 && x < K.x1) || (P && x > P.x0 - 2 && x < P.otro + 1) || (W && x > W.x0 - 2 && x < W.x0 + 21) ? CORREA_PASO : CORREA; };
   /* ── El paso del monopolista ── */
   m.precio = () => (m.obra.hecho ? PEAJE_C : PEAJE);
   m.troncoDe = k => gente().find(o => o.lleva === k) || null;
   m.faltan = () => Math.max(0, (cuantos() === 1 ? 2 : 3) - cuenta(m.obra.mask));
   m.sumaObra = (mask, quien) => { const P = m.nivel.paso, O = m.obra, nuevo = mask & 7 & ~O.mask; if (!P || !nuevo) return; O.mask |= nuevo; if (O.lleva >= 0 && O.mask >> O.lleva & 1) O.lleva = -1;
-    if (!O.hecho && (O.mask === 7 || cuenta(O.mask) >= (cuantos() === 1 ? 2 : 3))) { O.mask = 7; O.hecho = true; ve('obra', { que: 'hecho', x: P.borde + 2, y: P.y + 3 }); if (yo.x < P.x1 + 20 && !m.vistos.has('puente')) { m.vistos.add('puente'); m.puntos += 5; for (let k = 0; k < 5; k++) m.lluviaFrutas.push({ x: P.borde - 3 - k * 2.4, y: P.y + 9, vy: 0, t: k }); } }
+    if (!O.hecho && (O.mask === 7 || cuenta(O.mask) >= (cuantos() === 1 ? 2 : 3))) { O.mask = 7; O.hecho = true; ve('obra', { que: 'hecho', x: P.borde + 2, y: P.y + 3 }); if (yo.x < P.x1 + 20 && !m.vistos.has('puente')) { m.vistos.add('puente'); gana(5); for (let k = 0; k < 5; k++) m.lluviaFrutas.push({ x: P.borde - 3 - k * 2.4, y: P.y + 9, vy: 0, t: k }); } }
     else if (!O.hecho) ve('obra', { que: 'pone', quien, x: P.borde, y: P.y + 3, van: cuenta(O.mask), faltan: m.faltan() }); };
   m.puedePagar = () => { const P = m.nivel.paso; return !!P && !m.obra.pago && yo.suelo && !yo.lee && !yo.cansado && yo.y < P.y + 0.5 && yo.x > P.borde - 3.2 && yo.x < P.borde; };
   function paga(e) { const baja = !!e.abajo && !yo.agacha; yo.agacha = !!e.abajo; if (!baja || !m.puedePagar()) return; yo.buffer = 0; yo.saltaba = true; const n = m.precio(), P = m.nivel.paso; if (yo.ener < n) { ve('obra', { que: 'nopuede', x: yo.x, y: yo.y, precio: n }); return; } yo.ener -= n; if (yo.esp && yo.ener < ARMAS[yo.esp].gasta) yo.esp = 0; m.obra.pago = true; ve('obra', { que: 'paga', x: P.reja, y: P.y + 1, precio: n }); }
@@ -314,7 +350,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
   m.hayMadera = k => !m.taller.hecho && !m.taller.reg[k][1] && (!solo() || k < 3) && m.taller.lleva !== k && !m.troncoDe(k);
   /* Tres momentos: construcción · decisión pendiente (pide) · proyecto confirmado (hecho). Puntos, fruta, herramientas y atajo solo existen en el último, y de ahí no se sale */
   const termina = z => { const W = m.nivel.taller, O = m.taller; if (O.hecho) return; O.hecho = z; O.pide = 0; O.lleva = -1; ve('taller', { que: 'hecho', z, x: W.sitios[z].x, y: W.y + 1.5 });
-    if (O.aporto && !m.vistos.has('taller5')) { m.vistos.add('taller5'); m.puntos += 5; } if (z === 1 && !O.premio) { O.premio = true; m.frutas.push(...W.premio.map(f => ({ ...f }))); } };
+    if (O.aporto && !m.vistos.has('taller5')) { m.vistos.add('taller5'); gana(5); } if (z === 1 && !O.premio) { O.premio = true; m.frutas.push(...W.premio.map(f => ({ ...f }))); } };
   /* La decisión: proyecto y maderas que usa. En tribu la registra el servidor una sola vez (red.js) y todos obedecen ese registro; jugando solo vale al instante */
   m.decision = () => m.taller.acta;   /* se congela al decidir: lo que otros muevan mientras viaja no la altera */
   m.confirma = t => { const O = m.taller, q = /^([12])([01]{6})$/.exec(String(t)); if (!q || !m.nivel.taller || O.hecho) return false; O.reg.forEach((r, k) => { r[1] = q[2][k] === '1' ? +q[1] : 0; }); termina(+q[1]); return true; };
@@ -328,7 +364,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
   /* Al recargar: mi propia copia guardada, que solo dice «terminado» si ya estaba confirmado */
   m.recupera = t => { m.sumaTaller(t); const h = +String(t).split(',')[2]; if (h === 1 || h === 2) termina(h); };
   /* Qué puede hacer aquí con la tecla de abajo: poner la madera que lleva o retirar una ya puesta */
-  m.hace = () => { const W = m.nivel.taller, O = m.taller; if (!W || O.hecho || O.pide || !yo.suelo || yo.lee || yo.cansado || yo.burbuja || yo.y > W.y + 0.5) return null; const z = [1, 2].find(z => Math.abs(W.sitios[z].x - yo.x) < 1.6); if (!z) return null; if (O.lleva >= 0) return { que: 'poner', z }; return enSitio(z) ? { que: 'retirar', z } : null; };
+  m.hace = () => { if (m.nivel.feria) return enPuesto(); const W = m.nivel.taller, O = m.taller; if (!W || O.hecho || O.pide || !yo.suelo || yo.lee || yo.cansado || yo.burbuja || yo.y > W.y + 0.5) return null; const z = [1, 2].find(z => Math.abs(W.sitios[z].x - yo.x) < 1.6); if (!z) return null; if (O.lleva >= 0) return { que: 'poner', z }; return enSitio(z) ? { que: 'retirar', z } : null; };
   function usa(e) { const baja = !!e.abajo && !yo.agacha; yo.agacha = !!e.abajo; const q = baja && m.hace(); if (!q) return; const O = m.taller, W = m.nivel.taller; yo.buffer = 0; yo.saltaba = true;
     if (q.que === 'poner') { fija(O.lleva, q.z); O.lleva = -1; O.aporto = true; ve('taller', { que: 'pone', z: q.z, x: W.sitios[q.z].x, y: W.y + 0.6 }); revisa(); } else { const k = O.reg.findLastIndex(r => r[1] === q.z); fija(k, 0); O.lleva = k; ve('taller', { que: 'retira', z: q.z, x: yo.x, y: yo.y + 1 }); } }
   function tallar(dt) { const W = m.nivel.taller, O = m.taller; if (O.filo > 0) O.filo = Math.max(0, O.filo - dt); if (!W) return; for (const o of gente()) if (o.taller) m.sumaTaller(o.taller); revisa();
@@ -337,6 +373,34 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
       if (O.hecho === 2 && !O.tomo && Math.abs(W.sitios[2].x - yo.x) < 1.2 && yo.y < W.y + 2) { O.tomo = true; O.filo = FILO; ve('taller', { que: 'filo', x: yo.x, y: yo.y + 1 }); }
       if (!O.hecho && yo.x > W.x0 && yo.x < W.x0 + 21 && !m.vistos.has('taller')) { m.vistos.add('taller'); ve('conoce', { taller: true }); } }
     for (const p of m.nivel.repisas) if (p.atajo) p.no = O.hecho !== 1; }
+
+  /* ── La carrera contra los precios ── */
+  /* El libro vive fuera de la zona (irA no lo borra): rehacer el Río o llegar tarde da siempre las mismas cuentas */
+  const libro = m.libro = { r: null, c: [] }; let pideR = null, pide = null, faseV = 0; m.segFase = faseFeria(0);
+  const RENGLON = /^(?:([0-2])([1-3])\.(\d+)\.(\d+(?:\.\d)?)|b([0-2])\.(\d+))$/, lugar = () => m.lugar ?? 0;
+  const cuentas = () => { const F = { saldo: MONEDAS, tiene: [0, 0, 0], bolsas: [false, false, false], n: 0, aporto: false, hecho: false };
+    for (let n = 1; libro.c[n]; n++) { F.n = n; const q = RENGLON.exec(libro.c[n]); if (!q) continue; if (q[5] !== undefined) { if (!F.bolsas[q[5]]) { F.bolsas[q[5]] = true; F.saldo += BOLSA; if (+q[6] === lugar()) F.aporto = true; } } else { const k = +q[1], p = PRODUCTOS[k].p[q[2] - 1]; if (F.tiene[k] || F.saldo < p) continue; F.saldo -= p; F.tiene[k] = p; if (+q[3] === lugar()) F.aporto = true; } }
+    F.hecho = F.tiene.every(Boolean); return F; };
+  m.feria = cuentas(); m.vaFeria = () => (libro.r ? Math.max(0, m.t - libro.r.t0) : 0); m.fase = () => (libro.r ? Math.min(2, Math.floor(m.vaFeria() / libro.r.P)) : 0);
+  m.precioDe = k => PRODUCTOS[k].p[m.fase()]; m.subeEn = () => (libro.r && m.fase() < 2 ? Math.ceil((m.fase() + 1) * libro.r.P - m.vaFeria()) : 0);
+  m.comprando = () => !!pide;
+  const cercaF = () => { const W = m.nivel.feria; return !!W && yo.x > W.x0 - 6 && yo.x < W.x1 + 6; }, sirve = v => { const q = RENGLON.exec(v), F = m.feria; if (q[5] !== undefined) return !F.bolsas[q[5]]; return !F.tiene[q[1]] && F.saldo >= PRODUCTOS[q[1]].p[q[2] - 1]; };
+  /* Un renglón del libro, venga de este equipo, de un compañero o de una recarga. El primero que llega a cada lugar es el que vale */
+  m.anota = (k, v) => { v = String(v ?? ''); if (k === 'r') { const q = /^(-?\d+(?:\.\d+)?),(\d+)$/.exec(v); if (!q || libro.r || !(+q[2] > 0)) return; libro.r = { t0: +q[1], P: +q[2] }; pideR = null; faseV = m.fase(); return; }
+    const n = +k.slice(1), q = RENGLON.exec(v); if (!(n >= 1 && n <= 9) || !q || libro.c[n]) return; const A = m.feria; libro.c[n] = v; if (pide && pide.v === v) pide = null; const F = m.feria = cuentas();
+    if (cercaF()) { if (q[5] !== undefined) { if (!A.bolsas[q[5]] && F.bolsas[q[5]]) ve('feria', { que: 'bolsa', s: +q[6], ...m.nivel.feria.bolsas[q[5]] }); } else if (!A.tiene[q[1]] && F.tiene[q[1]]) ve('feria', { que: 'compra', cual: +q[1], precio: F.tiene[q[1]], s: +q[3], ...m.nivel.feria.puestos[q[1]] }); }
+    if (pide && !sirve(pide.v)) { if (pide.v[0] !== 'b') ve('feria', { que: 'tarde' }); pide = null; } };
+  /* Lo que hay que escribir ahora en el servidor (red.js). Jugando solo vale al instante */
+  m.porAnotar = () => (pideR && !libro.r ? ['r', pideR] : pide && libro.r ? ['c' + (m.feria.n + 1), pide.v] : null);
+  const pedir = v => { if (!m.enTribu) { m.anota('c' + (m.feria.n + 1), v); return; } pide = { v, en: m.t }; };
+  const enPuesto = () => { const W = m.nivel.feria, F = m.feria; if (!libro.r || F.hecho || pide || !yo.suelo || yo.lee || yo.cansado || yo.burbuja) return null; const k = W.puestos.findIndex((q, k) => !F.tiene[k] && Math.abs(q.x - yo.x) < 1.5 && Math.abs(q.y - yo.y) < 0.6); return k < 0 ? null : { que: 'comprar', k, precio: m.precioDe(k) }; };
+  function compra(e) { const baja = !!e.abajo && !yo.agacha; yo.agacha = !!e.abajo; const q = baja && enPuesto(); if (!q) return; yo.buffer = 0; yo.saltaba = true; if (m.feria.saldo < q.precio) { ve('feria', { que: 'nopuede', cual: q.k, precio: q.precio }); return; } pedir(q.k + '' + (m.fase() + 1) + '.' + lugar() + '.' + m.vaFeria().toFixed(1)); }
+  function feriar() { /* el precio que vio el comprador vale VIGENCIA segundos; después hay que volver a pulsar y rige el de ahora */ if (pide && m.t - pide.en > VIGENCIA) { pide = null; ve('feria', { que: 'red' }); } const W = m.nivel.feria; if (!W) return; const F = m.feria, libre = !yo.lee && !yo.cansado && !yo.burbuja, en = yo.x > W.x0 && yo.x < W.x1;
+    if (en && libre) { if (!libro.r && !pideR) { pideR = m.t.toFixed(1) + ',' + Math.round(m.segFase * ((m.compania || 1) > 1 ? 1 : SOLO_X)); if (!m.enTribu) m.anota('r', pideR); } if (!F.hecho && !m.vistos.has('feria')) { m.vistos.add('feria'); ve('conoce', { feria: true }); }
+      if (libro.r && !pide && !F.hecho) { const j = W.bolsas.findIndex((q, j) => !F.bolsas[j] && Math.abs(q.x - yo.x) < 0.9 && Math.abs(q.y - yo.y) < 1.1); if (j >= 0) pedir('b' + j + '.' + lugar()); } }
+    const f = m.fase(); if (f > faseV) { faseV = f; if (en && !F.hecho) ve('feria', { que: 'sube', f }); }
+    if (F.hecho && !m.feriaP) { m.feriaP = true; if (!m.vistos.has('feriaF')) { m.vistos.add('feriaF'); m.frutas.push(...W.premio.map(q => ({ ...q }))); } if (F.aporto && !m.vistos.has('feria5')) { m.vistos.add('feria5'); gana(5); } if (cercaF()) ve('feria', { que: 'hecho', pago: F.tiene.reduce((a, b) => a + b, 0), luego: m.fase() < 2 ? PRODUCTOS.reduce((a, p) => a + p.p[m.fase() + 1], 0) : 0, x: W.borde + 6.5, y: W.y + 1 }); else ve('confirma'); }
+    for (const p of m.nivel.repisas) if (p.feria) p.no = !F.hecho; }
 
   function juntos(dt) {
     const L = corren(); if (!L.length || yo.lee || yo.burbuja || m.venceT) { yo.atras = 0; return; }
@@ -355,7 +419,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     for (const k in m.puertaT) if (m.puertaT[k].t > 0) m.puertaT[k].t -= dt;
     if (yo.burbuja > 0) { yo.burbuja = Math.max(0, yo.burbuja - dt); const u = 1 - yo.burbuja / 0.9, s = u * u * (3 - 2 * u); yo.x = yo.bx + (yo.ax - yo.bx) * s; yo.y = yo.by + (yo.ay - yo.by) * s + Math.sin(u * Math.PI) * 2.5; yo.vx = yo.vy = 0; if (!yo.burbuja) { if (sueloEn(yo.ax) > -50) yo.seguro = { x: yo.ax, y: sueloEn(yo.ax) }; yo.inv = 1.5; } }
     else if (yo.cansado > 0) { const ayuda = corren().some(o => !o.cansado && Math.hypot(o.x - yo.x, o.y - yo.y) < 1.7); yo.cansado -= dt * (ayuda ? 4 : 1); yo.vx = 0; mover(yo, dt, MEDIO); if (yo.y < -6) { yo.x = yo.seguro.x; yo.y = yo.seguro.y; yo.vy = 0; } if (yo.cansado <= 0) { yo.cansado = 0; yo.vida = Math.min(VIDA, 3 + m.cansZ); yo.inv = 2.5 + Math.min(3, m.cansZ - 1) * 0.6; /* quien se cansa varias veces en una zona vuelve con más vida y protección: solo cambia su propio cuerpo */ ve('levanta', { x: yo.x, y: yo.y, ayuda }); } }
-    else if (!yo.lee) { const xA = yo.x; if (L.paso) paga(e); else if (L.taller) usa(e);
+    else if (!yo.lee) { const xA = yo.x; if (L.paso) paga(e); else if (L.taller) usa(e); else if (L.feria) compra(e);
       const meta = (yo.golpeT > 0 ? yo.vx / VEL : e.x || 0) * VEL * (yo.carga > 0.3 ? 0.75 : 1) * (yo.frio > 0 ? 0.65 : 1); yo.vx += (meta - yo.vx) * Math.min(1, dt * (yo.suelo ? 16 : 9)); if (e.x) yo.dir = e.x > 0 ? 1 : -1;
       if (yo.sobre && yo.sobre.amp && yo.suelo) yo.x += yo.sobre.amp * (Math.sin(yo.sobre.vel * m.t) - Math.sin(yo.sobre.vel * (m.t - dt)));
       if (e.salta && !yo.saltaba) yo.buffer = 0.13; yo.saltaba = !!e.salta; if (yo.buffer > 0) yo.buffer -= dt; if (yo.suelo) { yo.coyote = 0.1; yo.doble = false; } else yo.coyote -= dt;
@@ -384,7 +448,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     for (const f of m.lluviaFrutas) { if (f.vy != null) { f.vy -= 14 * dt; f.y += f.vy * dt; const s = Math.max(0, sueloEn(f.x)) + 0.7; if (f.vy < 0 && f.y < s) { f.y = s; f.vy = null; } } } m.lluviaFrutas = m.lluviaFrutas.filter(f => !f.no);
 
     if (m.modo !== 'sigue') { pasoMalos(dt); pasoJefe(dt); } else { for (const e of m.malos) { if (e.toque > 0) e.toque -= dt; e.t += dt; e.tx += (e.vx || 0) * dt; e.x += (e.tx - e.x) * Math.min(1, dt * 10); e.y += (e.ty - e.y) * Math.min(1, dt * 10); } const j = m.jefe; if (j) { j.t += dt; if (j.toque > 0) j.toque -= dt; if (j.acc === 'embiste' && j.t > DUDA) j.tx += j.dir * 13 * dt; j.x += (j.tx - j.x) * Math.min(1, dt * 11); j.y += (j.ty - j.y) * Math.min(1, dt * 12); j.g += (j.tg - j.g) * Math.min(1, dt * 8); } }
-    mercado(dt); obrar(dt); tallar(dt);
+    mercado(dt); obrar(dt); tallar(dt); feriar();
     /* Pingüifreno: cada equipo mira si su propio cuerpo está en el soplo. No hace daño, solo vuelve lento */
     if (yo.frio > 0) yo.frio -= dt; if (!yo.lee && !yo.cansado && !yo.burbuja && !(yo.inv > 1)) for (const e of m.malos) if (e.tipo === 'freno' && e.acc === 'sopla') { const d = (yo.x - e.x) * e.dir; if (d > -0.3 && d < SOPLO && Math.abs(yo.y - e.y) < 1.5) { if (!(yo.frio > 0)) ve('frio', { x: yo.x, y: yo.y }); yo.frio = 1.5; } }
     for (const e of m.malos) if (TIPOS_E[e.tipo].idea && !m.vistos.has(e.tipo) && Math.abs(e.x - yo.x) < 9 && !yo.lee) { m.vistos.add(e.tipo); ve('conoce', { tipo: e.tipo }); }
@@ -406,8 +470,8 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     /* contacto con enemigos: desde arriba se rebota y se golpea; de lado, duele */
     if (!yo.lee && !yo.burbuja && !yo.cansado) { for (const e of m.malos) { const E = cajaE(e); if (Math.abs(e.x - yo.x) < E.w + MEDIO * 0.8 && yo.y < e.y + E.h && yo.y + ALTO > e.y) { if (yo.vy < -2 && yo.y > e.y + E.h * 0.45) { yo.vy = 11; yo.doble = false; m.pisotones++; golpear(e.id, 1, e.x, e.y + E.h); } else m.herir(1, Math.sign(yo.x - e.x) || 1); break; } } peligroJefe(); }
 
-    if (m.jefe && m.jefe.acc === 'cae') { if (!m.venceT) { m.venceT = 0.001; m.puntos += 20; if (!m.cansZ) m.firmes++; ve('vence', { x: m.jefe.x, y: m.jefe.y, i: L.i }); yo.ener = ENERGIA; ve('arma', { arma: 5 + L.i }); } m.venceT += dt; if (m.venceT > 5) { if (m.zona >= niveles.length - 1) { m.final = true; ve('final'); } else if (m.modo !== 'sigue') { m.irA(m.zona + 1); } } }
+    if (m.jefe && m.jefe.acc === 'cae') { if (!m.venceT) { m.venceT = 0.001; gana(20); if (!m.cansZ) m.firmes++; ve('vence', { x: m.jefe.x, y: m.jefe.y, i: L.i }); yo.ener = ENERGIA; ve('arma', { arma: 5 + L.i }); } m.venceT += dt; if (m.venceT > 5) { if (m.zona >= niveles.length - 1) { m.final = true; ve('final'); } else if (m.modo !== 'sigue' && !(m.enTribu && m.sinPlan(m.zona + 1) && m.venceT < ESPERA_PLAN)) { m.irA(m.zona + 1); } } }
     m.diario = m.diario.filter(q => m.t - q.t < 1.1); m.acciones = m.acciones.filter(q => m.t - q.t < 1.1);
   };
-  m.irA(zona, hechos); m.ev = []; return m;
+  m.irA(zona, hechos); m.ganado = ganado; m.credito = credito; m.ev = []; return m;
 }

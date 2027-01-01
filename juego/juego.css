@@ -109,3 +109,10 @@
 @media (max-width: 720px) { .cv-tactil { --c: 126px; --r: 150px; --b: 54px; } .cv-tactil .cv-rombo button { font-size: 10px; } .tactil .cv-guia { max-width: calc(100% - 320px); } }
 @media (max-width: 560px) and (orientation: portrait) { .tactil .cv-guia { max-width: 92vw; bottom: 176px; } .tactil .cv-arsenal { bottom: 176px; } .tactil .cv-aviso, .tactil .cv-guia[hidden] ~ .cv-aviso { bottom: 250px; width: max-content; max-width: 86vw; box-sizing: border-box; font-size: 14px; } .tactil .cv-gira { bottom: 335px; } }
 @media (max-width: 720px) and (orientation: landscape) { .tactil .cv-arsenal { zoom: .8; } }
+#cvReloj.poco { background: #8c1f14; color: #fff; }   /* último minuto de la partida */
+/* La carrera contra los precios: monedas de la tribu y lo que falta comprar */
+.cv-feria { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: flex; gap: 10px; align-items: baseline; background: rgba(43, 26, 20, .9); color: #fff; border: 2px solid var(--oro); border-radius: 10px; padding: 5px 14px; font-size: 15px; font-weight: 800; white-space: nowrap; max-width: 80vw; } .cv-feria[hidden] { display: none; } .cv-feria b { color: var(--oro); font-size: 18px; }
+.titulo .cv-feria { visibility: hidden; } @media (max-height: 480px) { .cv-feria { top: 92px; font-size: 12px; padding: 3px 10px; } .cv-feria b { font-size: 14px; } } @media (max-width: 560px) { .cv-feria { font-size: 12px; } }
+#cvBajar.largo { font-size: 10px !important; letter-spacing: -.4px; padding: 0; }
+/* En celular el aviso ocupa un momento el sitio del panel de monedas: los carteles con los precios quedan siempre a la vista */
+@media (max-height: 480px) { body:has(#cvFeria:not([hidden])) #cvAviso { top: 84px; bottom: auto; font-size: 12px; padding: 4px 10px; } .cv-aviso.show ~ .cv-feria { visibility: hidden; } }

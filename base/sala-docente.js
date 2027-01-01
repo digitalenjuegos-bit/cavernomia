@@ -221,7 +221,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     if (inactivo) t.push('El juego está inactivo. Al abrir la sala se activa por ' + MINUTOS + ' minutos.');
     $('sBtnAbrir').textContent = inactivo ? 'ACTIVAR Y ABRIR SALA' : 'ABRIR SALA'; pintarReloj();
     const curso = $('sCurso').value, b = banks.find(x => x.code === ada); $('sListo').textContent = ada ? 'Al abrir la sala quedan listos: ' + (b ? b.title : ada) + (b && b.total ? ' (' + b.total + ' preguntas)' : '') + ' · ' + (curso || 'todos los cursos') + '. Los estudiantes entran con el enlace de siempre.' : 'Elige el tema de evaluación.';
-    const tt = await tiempoDe(ada), dura = tt ? 0 : await duraDe(ada); if (tt && $('sAda').value === ada) $('sListo').textContent += ' ' + tt.texto;
+    const tt = await tiempoDe(ada), dura = tt ? 0 : await duraDe(ada); if (tt && $('sAda').value === ada) { $('sListo').textContent += ' ' + tt.texto; if (tt.aviso) t.push(tt.aviso); }
     if (dura && $('sAda').value === ada) $('sListo').textContent += ' La partida dura ' + Math.round(dura / 60) + ' minutos y termina para todos cuando el reloj llega a cero.';
     if (activa && ada && activa !== ada) t.push('Ahora está en juego «' + nombreAda(activa) + '». Al abrir la sala se cambia por el que elegiste; quien ya tenía abierta la página del juego debe recargarla.');
     const n = nivelDe(curso); if (b && n && b.level && !String(b.level).includes(n)) t.push('Este tema es de ' + b.level + ' y el curso es ' + curso + '. Revisa que sea el correcto.');
@@ -250,14 +250,19 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     try { const v = await cerrarOlvidada(); if (v) avisoHecho('La sala anterior (' + nombreAda(v.ada) + (v.curso ? ' · ' + v.curso : '') + ') había quedado abierta y se cerró sola. Si alguien no terminó, está en el panel, en INTENTOS EN CURSO.', true); } catch (e) {}
     avisos(); lector = crearLector(); try { const v = await lector.leer(); if (v && v.estado === 'fin') dejarAparte(v); } catch (e) {} await vuelta(); pintarEnlace();
   }
+  /* El juego se cierra por completo a la hora del candado: antes de prometer segundos a los estudiantes, se asegura que quepan.
+     Renovar conserva el sorteo y no toca respuestas ni sala. false = no caben ni renovando */
+  const COLCHON = 30; async function cubrir(segundos) {
+    if (segundos + COLCHON > MINUTOS * 60) return false; await leerEstado(); if (!Store.estaActivo(estado) || estado.hasta - ahora() < (segundos + COLCHON) * 1000) { await Store.activarJuego(true); await leerEstado(); } return Store.estaActivo(estado) && estado.hasta - ahora() > (segundos + COLCHON - 10) * 1000;   /* lo que quedó escrito en el servidor, no lo que se envió; 10 s de tolerancia por la demora de la red */
+  }
   /* Sumar o quitar minutos con la partida en marcha: llega a todos con la siguiente lectura de la sala */
   function botonesMinutos(r) {
     const m = document.createElement('div'); m.className = 'sala-minutos';
     [[-1, '− 1 MIN'], [1, '+ 1 MIN']].forEach(([n, t]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ev-btn gris'; b.textContent = t; b.setAttribute('aria-label', n > 0 ? 'Aumentar un minuto a la partida' : 'Quitar un minuto a la partida');
       b.addEventListener('click', accion(async () => {
         if (!sala || sala.estado !== 'jugando' || !sala.dura) return; const queda = sala.dura - ((await hora)() - sala.inicio) / 1000; if (n < 0 ? queda <= 75 : queda <= 8) return;
+        if (n > 0 && !(await cubrir(queda + n * 60))) { avisoHecho('No se puede sumar: a la partida no le pueden quedar más de ' + Math.floor((MINUTOS * 60 - COLCHON) / 60) + ' minutos, porque el juego se cierra solo a los ' + MINUTOS + '.', true); return; }
         const de = sala.dura, nueva = de + n * 60; if (!sala.conDura0) { await Store.saveSalaCampo('dura0', sala.dura0 || de); sala.conDura0 = true; } await Store.saveSalaCampo('dura', nueva); sala.dura = nueva;
-        if (estado && Store.estaActivo(estado) && estado.hasta - ahora() < (queda + n * 60) * 1000) avisoHecho('La partida ya dura más que el tiempo de la sala. Pulsa RENOVAR A ' + MINUTOS + ' MIN para que no se cierre antes.', true);
       })); m.append(b); });
     r.after(m); return m;
   }
@@ -273,7 +278,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   $('sBtnAbrir').addEventListener('click', accion(async () => {
     const ada = $('sAda').value; if (!ada) throw new Error('falta elegir el tema de evaluación');
     const viva = { id: 's' + Date.now().toString(36), ada, estado: 'espera', latido: Date.now() }, curso = $('sCurso').value; if (curso) viva.curso = curso; if (previa && previa.curso === curso) viva.de = previa.id;
-    const tt = await tiempoDe(ada), dura = tt ? tt.dura : await duraDe(ada); if (dura) viva.dura = dura; if (tt && tt.final) viva.final = tt.final;
+    const tt = await tiempoDe(ada), dura = tt ? tt.dura : await duraDe(ada); if (dura) viva.dura = viva.dura0 = dura; if (tt && tt.inicial) viva.ini = tt.inicial; if (tt && tt.final) viva.final = tt.final;
     if (OPS.some(o => elegidas[o.clave] === 'si')) viva.op = Object.assign({}, elegidas);
     /* El tema y el curso quedan en juego antes de activar: así los estudiantes entran con el enlace de siempre y ven lo correcto */
     if (ada !== activa) { await Store.saveActive(ada); activa = ada; pintarTemas(ada); }
@@ -282,7 +287,27 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     try { viva.sorteo = (await Store.getEstado()).sorteo; } catch (e) {}   /* de qué clase es esta sala (olvido.js) */
     avisoHecho(''); await Store.abrirSala(viva); aparte = ''; previa = null; latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); sala = await lector.leer(); pintarEnlace();
   }));
-  $('sEmpezar').addEventListener('click', accion(async () => { if (hora) await Store.saveSalaCampo('inicio', Math.round((await hora)() + ADELANTO)); await repartirEquipos(true); await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));
+  $('sEmpezar').addEventListener('click', accion(async () => {
+    /* Una sola salida: si ya empezó (doble clic, otra pestaña del panel), no se toca el reloj */
+    const va = await lector.leer(); if (!va || va.estado !== 'espera') { if (va) sala = va; return; } sala = va;
+    /* La espera pudo gastar parte del tiempo de la clase: si no alcanza para la duración elegida, se renueva al empezar (nunca pasa de MINUTOS) */
+    const sinPlazo = () => new Error('el juego se cerraría antes de que termine la partida');
+    if (sala.dura && !(await cubrir(sala.dura + ADELANTO / 1000))) throw sinPlazo();
+    if (!hora) { await repartirEquipos(true); await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); return; }
+    /* Varias pestañas a la vez: la hora de salida la escribe una sola y dispone de TURNO para terminar. Las demás esperan más que eso; si la sala sigue
+       en espera es que la primera se cayó, y solo una toma el relevo, cambiando exactamente la hora que había. Nunca se escribe encima sin condición */
+    const h = await hora, sale = () => Math.round(h() + ADELANTO), TURNO = 6000; let ini = sale(), t0 = performance.now(), mia = await Store.reservarSalaCampo('inicio', ini);
+    while (!mia) {
+      avisoHecho('La partida ya se está iniciando desde otra pestaña. Si no empieza en unos segundos, se iniciará desde esta.');
+      const vieja = (await lector.leer() || {}).inicio; await new Promise(r => setTimeout(r, TURNO + 7000)); const v = await lector.leer(); if (!v || v.estado !== 'espera') { avisoHecho(''); if (v) sala = v; return; }
+      if (v.inicio !== vieja) continue;   /* otra pestaña tomó el relevo: se le da su turno */
+      ini = sale(); t0 = performance.now(); mia = await Store.cambiarSalaCampo('inicio', vieja, ini);
+    }
+    avisoHecho('');
+    /* Con la salida ya escrita se mide el margen real hasta el cierre total. Unos segundos de demora se descuentan; si falta más, no se empieza */
+    if (sala.dura) { const cabe = () => (Store.estaActivo(estado) ? Math.floor((estado.hasta - ini) / 1000) - COLCHON : -1); await leerEstado(); if (cabe() < sala.dura) await cubrir(sala.dura + ADELANTO / 1000); const c = cabe(); if (c < sala.dura - 30) throw sinPlazo(); if (c < sala.dura) await Store.saveSalaCampo('dura', c); }
+    await repartirEquipos(true); if (performance.now() - t0 > TURNO) throw new Error('la conexión tardó demasiado al empezar');
+    await Store.cambiarSalaCampo('estado', 'espera', 'jugando'); sala = await lector.leer(); }));
   /* Doble pulsación: la primera solo pide confirmar (5 s) */
   const doble = (b, f, pide, alArmar) => { let t = ''; b.addEventListener('click', () => { clearTimeout(b._h); if (b.dataset.a !== '1') t = b.textContent; if (b.dataset.a === '1') { b.dataset.a = ''; b.textContent = t; f(); } else { b.dataset.a = '1'; b.textContent = pide; if (alArmar) alArmar(); b._h = setTimeout(() => { b.dataset.a = ''; b.textContent = t; if (alArmar && !['sTerminar', 'sCerrar'].some(k => $(k).dataset.a === '1')) avisoHecho(''); }, 8000); } }); };
   /* Antes de cerrar: quién no ha terminado (y quién está sin señal), para decidir si esperar */
