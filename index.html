@@ -46,8 +46,8 @@
     <tr><td>Lanzar</td><td data-tecla="ataca">X, J, Enter o clic</td><td>Botón LANZAR</td></tr>
     <tr><td>Lanzamiento fuerte</td><td>Mantén casi un segundo y suelta</td><td>Mantén y suelta</td></tr>
     <tr><td>Cambiar de arma</td><td data-tecla="cambia">E y Q</td><td>Toca el arma abajo en el centro</td></tr>
-    <tr><td>Lanzar hacia arriba</td><td>Mantén W o ↑ al lanzar</td><td>Mantén SALTAR al lanzar</td></tr>
-    <tr><td>Bajar de una repisa</td><td>S o ↓ con saltar</td><td>Botón BAJAR (aparece sobre la repisa)</td></tr>
+    <tr><td>Lanzar hacia arriba</td><td>Mantén W o ↑ al lanzar</td><td>Cruz ▲ al lanzar</td></tr>
+    <tr><td>Bajar de una repisa</td><td>S o ↓ con saltar</td><td>Botón BAJAR (se enciende sobre la repisa)</td></tr>
     <tr><td>Avisar a tu tribu</td><td>R, T, Y, U o botón 💬</td><td>Botón 💬</td></tr>
     <tr><td>Responder</td><td>Clic, o teclas 1 a 4</td><td>Toca la respuesta</td></tr></table>
   <div class="ev-row"><button class="ev-btn azul" id="cvComoCerrar" type="button">ENTENDIDO</button></div></div></div>
@@ -66,7 +66,7 @@
   <div class="cv-puerta" id="cvPuerta" hidden></div><div class="cv-puerta" id="cvPagar" hidden></div>
   <div class="cv-arsenal" id="cvArsenal" role="group" aria-label="Tus armas" hidden><div></div><span role="img"><i></i></span><kbd id="cvArsTecla" aria-hidden="true"></kbd></div>
   <div class="cv-gira" id="cvGira">Gira el celular para ver a toda tu tribu</div>
-  <div class="cv-tactil" id="cvTactil"><button type="button" data-k="izq" aria-label="Izquierda">◀</button><button type="button" data-k="der" aria-label="Derecha">▶</button><button type="button" data-k="bajar" id="cvBajar" aria-label="Bajar de la repisa" hidden>BAJAR</button><button type="button" data-k="ataca" aria-label="Lanzar">LANZAR</button><button type="button" data-k="salta" aria-label="Saltar">SALTAR</button></div>
+  <div class="cv-tactil" id="cvTactil"><div class="cv-cruz" id="cvCruz" role="group" aria-label="Cruz para moverte y apuntar"><i data-d="arriba">▲</i><i data-d="izq">◀</i><i class="medio"></i><i data-d="der">▶</i><i data-d="abajo">▼</i></div><div class="cv-rombo"><button type="button" data-k="cambia" id="cvCambia" aria-label="Cambiar de arma" hidden>ARMA</button><button type="button" data-k="ataca" aria-label="Lanzar">LANZAR</button><button type="button" data-k="bajar" id="cvBajar" aria-label="Usar" hidden>USAR</button><button type="button" data-k="salta" aria-label="Saltar">SALTAR</button></div></div>
   <div class="cv-gestos" id="cvGestos" role="group" aria-label="Avisos para tu tribu" hidden></div>
   <div class="cv-velo" id="cvVelo" aria-hidden="true"></div>
   <div class="ev-overlay cv-capa" id="cvCapa" hidden><div class="ev-card cv-card" id="cvCard"></div></div>

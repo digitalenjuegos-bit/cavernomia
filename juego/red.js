@@ -8,11 +8,11 @@ const TE = ['acaparador', 'preciosaurio', 'especulo', 'rodador', 'ladron', 'barr
 /* Banderas en un número: 1 derecha · 2 en el suelo · 4 leyendo · 8 cansado · 16 cargando · 32 burbuja */
 export function escribirMio(m, seq) {
   const u = m.yo, f = (u.dir > 0 ? 1 : 0) + (u.suelo ? 2 : 0) + (u.lee ? 4 : 0) + (u.cansado > 0 ? 8 : 0) + (u.lista ? 16 : 0) + (u.burbuja > 0 ? 32 : 0);
-  return [seq, m.zona, m.hechos, r2(u.burbuja ? u.ax : u.x), r2(u.burbuja ? u.ay : u.y), r1(u.vx), r1(u.vy), f, r1(u.vida), u.mano + '' + u.fuerza, m.puntos, m.acciones.map(q => q.k === 't' ? [q.n, 't', q.a.x, q.a.y, q.a.dir, q.a.arma, q.a.fuerza, q.a.up, q.a.carga].join(',') : [q.n, 'g', q.id, q.dano, q.arma || 0].join(',')).join(';'), u.gestoT > 0 ? m.nGesto + ',' + u.gesto : '', ...(m.nivel.paso && (m.obra.mask || m.obra.lleva >= 0) ? [m.obra.mask + ',' + m.obra.lleva] : [])].join('|');
+  return [seq, m.zona, m.hechos, r2(u.burbuja ? u.ax : u.x), r2(u.burbuja ? u.ay : u.y), r1(u.vx), r1(u.vy), f, r1(u.vida), u.mano + '' + u.fuerza, m.puntos, m.acciones.map(q => q.k === 't' ? [q.n, 't', q.a.x, q.a.y, q.a.dir, q.a.arma, q.a.fuerza, q.a.up, q.a.carga].join(',') : [q.n, 'g', q.id, q.dano, q.arma || 0].join(',')).join(';'), u.gestoT > 0 ? m.nGesto + ',' + u.gesto : '', ...(m.nivel.paso && (m.obra.mask || m.obra.lleva >= 0) ? [m.obra.mask + ',' + m.obra.lleva] : m.nivel.taller && m.textoTaller() ? [m.textoTaller()] : [])].join('|');
 }
 export function leerMio(t) {
   const a = String(t || '').split('|'); if (a.length < 12) return null; const n = a.map(N); if (![n[0], n[3], n[4]].every(Number.isFinite)) return null; const f = n[7];
-  return { seq: n[0], zona: n[1], hechos: n[2], x: n[3], y: n[4], vx: n[5], vy: n[6], dir: f & 1 ? 1 : -1, suelo: !!(f & 2), lee: !!(f & 4), cansado: f & 8 ? DESCANSO : 0, lista: !!(f & 16), burbuja: !!(f & 32), vida: n[8], arma: N(a[9][0]) || 0, fuerza: N(a[9][1]) || 1, puntos: n[10], ges: a[12] ? a[12].split(',').map(N) : null, obra: a[13] ? (N(a[13].split(',')[0]) || 0) & 7 : 0, lleva: a[13] ? N(a[13].split(',')[1] ?? -1) : -1,
+  return { seq: n[0], zona: n[1], hechos: n[2], x: n[3], y: n[4], vx: n[5], vy: n[6], dir: f & 1 ? 1 : -1, suelo: !!(f & 2), lee: !!(f & 4), cansado: f & 8 ? DESCANSO : 0, lista: !!(f & 16), burbuja: !!(f & 32), vida: n[8], arma: N(a[9][0]) || 0, fuerza: N(a[9][1]) || 1, puntos: n[10], ges: a[12] ? a[12].split(',').map(N) : null, obra: a[13] ? (N(a[13].split(',')[0]) || 0) & 7 : 0, taller: a[13] && a[13][0] === 'w' ? a[13] : '', lleva: a[13] ? N(a[13].split(',')[1] ?? -1) : -1,
     ac: partir(a[11], ';').map(q => { const b = q.split(','); return b[1] === 't' ? { n: N(b[0]), k: 't', a: { x: N(b[2]), y: N(b[3]), dir: N(b[4]), arma: N(b[5]), fuerza: Math.max(1, Math.min(3, N(b[6]))), up: N(b[7]), carga: N(b[8]) } } : { n: N(b[0]), k: 'g', id: b[2] === 'j' ? 'j' : N(b[2]), dano: Math.min(9, N(b[3]) || 0), arma: N(b[4]) || 0 }; }) };
 }
 export function escribirFoto(m, { yo, epoca, seq }) {
@@ -37,11 +37,17 @@ function aplicarFoto(m, f, mem, yo) {
   mem.lista = true;
 }
 /* oir(ruta, f) y guardar(ruta, texto): de base/store.js. llave: solo juegan juntos quienes tienen el mismo recorrido */
-export function crearRed({ tribu, yo, mundo: m, oir, guardar, ahora = () => performance.now(), alEntrar = () => {}, alSalir = () => {} }) {
+export function crearRed({ tribu, yo, mundo: m, oir, guardar, reservar = null, ahora = () => performance.now(), alEntrar = () => {}, alSalir = () => {} }) {
   let manda = -1, epoca = 0, seq = 0, ultima = -1, foto = null, oida = ahora(), envio = 0, envioM = 0, vuelo = 0, mem = { ev: 0 }, txt = '', latido = 0, abierta = false; const mios = new Map(), gente = new Map(); let sello = Date.now() % 1e7 * 10;
+  m.lugar = yo;
+  /* Registros únicos de la tribu, escritos solo si nadie lo hizo antes: «b» presupuesto de maderas, «d» proyecto elegido. Los decide el servidor, así que no importa quién coordine ni si se cae */
+  if (reservar) m.enTribu = true; let pidiendo = false, pedido = -1e9;
+  const unico = (k, t) => { if (t === undefined || t === null) return; if (k === 'b') { if (!m.presupuesto && (+t === 2 || +t === 4)) m.presupuesto = +t; } else m.confirma(t); };
+  const registrar = t => { if (!reservar || !abierta || pidiendo || t - pedido < 1200 || !m.nivel.taller || m.taller.hecho) return; const k = !m.presupuesto ? 'b' : m.taller.pide ? 'd' : ''; if (!k) return; const x = k === 'b' ? String(m.costo()) : m.decision(); pidiendo = true; pedido = t;
+    reservar(tribu + '/' + k, x).then(si => { if (si) unico(k, x); }).catch(() => {}).finally(() => { pidiendo = false; }); };   /* si otro llegó antes, su valor llega por «oir»; si falló la red, se vuelve a intentar */
   const cerrar = oir(String(tribu), (r, d) => { abierta = true;
-    if (r === '/') { if (d && d.e) recibe(d.e); if (d && d.m) (Array.isArray(d.m) ? d.m.map((t, s) => [s, t]) : Object.entries(d.m)).forEach(([s, t]) => t && mios.set(N(s), t)); }
-    else if (r === '/e') recibe(d); else if (r.startsWith('/m/')) { const s = N(r.slice(3)); if (d) mios.set(s, d); } });
+    if (r === '/') { if (d) { unico('b', d.b); unico('d', d.d); } if (d && d.e) recibe(d.e); if (d && d.m) (Array.isArray(d.m) ? d.m.map((t, s) => [s, t]) : Object.entries(d.m)).forEach(([s, t]) => t && mios.set(N(s), t)); }
+    else if (r === '/b' || r === '/d') unico(r[1], d); else if (r === '/e') recibe(d); else if (r.startsWith('/m/')) { const s = N(r.slice(3)); if (d) mios.set(s, d); } });
   function recibe(d) { const f = leerFoto(d); if (!f) return; if (f.epoca < epoca || (f.epoca === epoca && manda >= 0 && f.de > manda)) return;
     if (f.de === yo) { if (m.modo !== 'manda' && !txt) epoca = f.epoca; return; }                    /* mi propia foto, de antes de recargar */
     if (f.epoca > epoca || f.de !== manda) { epoca = f.epoca; manda = f.de; ultima = -1; } if (f.seq <= ultima) return; ultima = f.seq; foto = f; }
@@ -55,7 +61,7 @@ export function crearRed({ tribu, yo, mundo: m, oir, guardar, ahora = () => perf
       mios.forEach((d, s) => { if (s === yo) return; const q = leerMio(d); if (!q) return; let g = gente.get(s); if (!g) { g = { seq: q.seq, t: t - AUSENTE - 1, ac: Math.max(0, ...q.ac.map(a => a.n)), primera: true }; gente.set(s, g); if (abierta && !g.viejo) g.viejo = q.seq; }
         if (q.seq === g.seq && g.primera) return; if (q.seq === g.seq) return; g.seq = q.seq; g.t = t; g.primera = false;
         let o = m.otros.get(s); if (!o) { o = { s, x: q.x, y: q.y, tx: q.x, ty: q.y }; m.otros.set(s, o); alEntrar(s, o); }
-        const zonaNueva = o.zona !== q.zona; Object.assign(o, { zona: q.zona, hechos: q.hechos, tx: q.x, ty: q.y, vx: q.vx, vy: q.vy, dir: q.dir, suelo: q.suelo, lee: q.lee, cansado: q.cansado, lista: q.lista, burbuja: q.burbuja, vida: q.vida, arma: q.arma, fuerza: q.fuerza, puntos: q.puntos, obra: q.obra, lleva: q.lleva, visto: 0 }); if (zonaNueva) { o.x = q.x; o.y = q.y; }
+        const zonaNueva = o.zona !== q.zona; Object.assign(o, { zona: q.zona, hechos: q.hechos, tx: q.x, ty: q.y, vx: q.vx, vy: q.vy, dir: q.dir, suelo: q.suelo, lee: q.lee, cansado: q.cansado, lista: q.lista, burbuja: q.burbuja, vida: q.vida, arma: q.arma, fuerza: q.fuerza, puntos: q.puntos, obra: q.obra, lleva: q.lleva, taller: q.taller, visto: 0 }); if (zonaNueva) { o.x = q.x; o.y = q.y; }
         if (q.ges && q.ges[0] !== g.ges && q.ges[1] >= 0 && q.ges[1] < GESTOS.length) { g.ges = q.ges[0]; o.gesto = q.ges[1]; o.gestoT = 2.8; m.ev.push({ k: 'gesto', s, i: o.gesto }); }
         for (const a of q.ac) { if (a.n <= g.ac) continue; g.ac = a.n; if (q.zona !== m.zona) continue; if (a.k === 't') { m.lanzar(s, a.a); o.atq = 0.24; } else if (m.modo !== 'sigue') m.aplicarGolpe(a.id, a.dano, s, a.arma); } });
       mios.clear(); gente.forEach((g, s) => { if (m.otros.has(s) && t - g.t > AUSENTE) { m.otros.delete(s); alSalir(s); } });
@@ -63,6 +69,7 @@ export function crearRed({ tribu, yo, mundo: m, oir, guardar, ahora = () => perf
       const vivos = [yo, ...m.otros.keys()].sort((a, b) => a - b), orden = vivos.indexOf(yo);
       if (foto) { const f = foto; foto = null; oida = t; if (manda !== yo) { ser('sigue'); aplicarFoto(m, f, mem, yo); } }
       if (manda === yo) ser('manda'); else if (t - oida > (manda < 0 ? 900 : CALLA) + 600 * orden && abierta) { epoca++; seq = 0; ser('manda'); oida = t; }
+      registrar(t);
       if (t - envio >= CADA) { const s = escribirMio(m, 0); if (s !== txt || t - envio > QUIETO) { if (mandar('m/' + yo, escribirMio(m, ++sello))) { txt = s; envio = t; } } }
       if (m.modo === 'manda' && t - envioM >= (m.malos.length || m.jefe ? CADA : QUIETO)) { if (mandar('e', escribirFoto(m, { yo, epoca, seq: seq + 1 }))) { seq++; envioM = t; } }
     },
