@@ -51,6 +51,11 @@ export const OBST = {
   marea: 'La marea sube y baja las balsas. Salta cuando estén a tu altura.',
   hielo: 'El hielo cruje antes de romperse. Písalo y sigue: luego se vuelve a formar.',
   fuego: 'Cada llama sale más alta que la anterior, como una deuda con intereses. Pasa cuando se apague.' };
+/* ══════════ El paso del monopolista ══════════  (piloto, solo en la Selva) Un único puente con peaje y tres troncos para construir otro.
+   Ruta baja: el suelo. Ruta alta: las ramas. Pagar es voluntario y nada de esto toca la nota. Colocar un tronco es para siempre (obra.mask solo suma),
+   así que la tribu no necesita pulsar a la vez ni que alguien mande. Solo: bastan dos troncos. Si tardan, una tribu vecina trae los que faltan. */
+export const PEAJE = 10, PEAJE_C = 1, CORREA_PASO = 38, VECINOS = [60, 15], PASO_IDEA = 'Un solo puente y un solo dueño: Don Barrera cobra lo que quiere. Paga, o busca troncos en el suelo y en las ramas para construir otro.';
+const cuenta = k => (k & 1) + (k >> 1 & 1) + (k >> 2 & 1);
 export const CRUJE = 0.8, VUELVE = 3.4, LARGO_T = 5.4;
 export const colgadoEn = (p, t) => { const a = 0.74 * Math.sin(1.55 * t + p.f); return { a, x: p.x + LARGO_T * Math.sin(a), y: p.y + 7 - LARGO_T * Math.cos(a) }; };
 /* Llama: 0,9 s de aviso, 0,9 s encendida y descanso. Tres alturas y vuelve a empezar */
@@ -110,23 +115,27 @@ export function crearNivel(i, totems, desde, semilla) {
     marea(n) { suelo(4); const a = x, s = +(r() * 6).toFixed(2), B = (d, h, k) => repisa(a + d, a + d + 2.8, y + h, { sube: n ? 1.15 : 0.7, vel: 1.25, f: s + k * 1.7 }); if (!n) { hueco(8.6); B(1, 0.3, 0); B(4.9, 0.3, 1); fruta(a + 6.3, y + 2.6); } else { hueco(12.4); B(1, 0.4, 0); B(4.8, 0.7, 1); B(8.6, 0.4, 2); fruta(a + 6.2, y + 3.4); fruta(a + 10, y + 3); } suelo(4.5); },
     hielo(n) { suelo(4); const a = x, H = n ? [0.2, 1.1, 1.9, 0.8] : [0.1, 0.1]; hueco(H.length * 2.9 + 0.8); H.forEach((h, k) => { repisa(a + 0.8 + k * 2.9, a + 2.9 + k * 2.9, y + h, { hielo: true, toca: null }); if (k) fruta(a + 1.85 + k * 2.9, y + h + 1.1); }); suelo(4.5); },
     fuego(n) { const a = x, s = +(r() * 11).toFixed(2); suelo(n ? 17 : 13); (n ? [4, 8.5, 13] : [6.5]).forEach((d, k) => O.push({ que: 'fuego', x: a + d, y, t: s - k * 1.3 })); if (n) { fruta(a + 6.2, y + 1.1); fruta(a + 10.7, y + 1.1); } else fruta(a + 9, y + 1.1); } };
+  let paso = null;
+  tramos.paso = () => { const a = x, y0 = y; suelo(19); repisa(a + 2.5, a + 6, y + 2.5); repisa(a + 7.5, a + 11, y + 5); repisa(a + 2, a + 5.4, y + 7.6); const alta = repisa(a + 13.2, a + 16.4, y + 8.3); repisa(a + 15, a + 19, y + 3); O.push({ que: 'tambor', x: a + 12.1, y });
+    const b = x; hueco(14); repisa(b, b + 14, y, { peaje: true, no: true }); for (let k = 0; k < 3; k++) repisa(b + k * 14 / 3, b + (k + 1) * 14 / 3, y + 3, { tabla: k, no: true }); suelo(7); fruta(a + 4.2, y + 3.5); fruta(x - 3, y + 1.1); fruta(x - 4.6, y + 1.1);
+    paso = { x0: a, x1: x, y: y0, borde: b, otro: b + 14, reja: b - 0.5, obra: b - 4, troncos: [{ x: a + 9.6, y: y0 }, { x: a + 9.3, y: y0 + 5 }, { x: a + 3.4, y: y0 + 7.6 }], alta: { x: a + 14.8, y: alta } }; };
   const PROPIA = ['tambor', 'colgado', 'marea', 'hielo', 'fuego'][i];
   const MENU = [['llano', 'gradas', 'hueco', 'repisas', 'puente'], ['repisas', 'puente', 'gradas', 'llano', 'puente'], ['chorro', 'puente', 'hueco', 'repisas', 'chorro'], ['caidas', 'gradas', 'puente', 'repisas', 'caidas'], ['puente', 'caidas', 'chorro', 'hueco', 'gradas']][i].concat(i === 1 ? [] : PROPIA);
   suelo(10); let ultimo = '';
   const largo = totems <= 1 ? 4 : totems === 2 ? 3 : 2;   /* tramos antes de cada tótem: con pocas preguntas, más recorrido entre ellas */
   let veces = 0, calma = [0, 0];
   for (let k = 0; k < totems; k++) {
-    for (let q = 0; q < largo; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo); if (!k && !q) n = PROPIA; else if (k === totems - 1 && q === largo - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
+    for (let q = 0; q < largo; q++) { let n; do n = MENU[Math.floor(r() * MENU.length)]; while (n === ultimo); if (!k && !q) n = PROPIA; else if (i === 1 && !k && q === 1) n = 'paso'; else if (k === totems - 1 && q === largo - 1 && veces < 2 && ultimo !== PROPIA) n = PROPIA; ultimo = n; const x0 = x; tramos[n](n === PROPIA ? veces++ : 0); if (n === PROPIA && veces === 1) calma = [x0, x]; }
     y = 0; const a = x; suelo(9); T.push({ k: desde + k, x: a + 3.5, y, puerta: a + 7 });
   }
   suelo(3); const arena = { x0: x, x1: x + 25, y }; suelo(25); repisa(arena.x0 + 4.2, arena.x0 + 8.2, y + 3); repisa(arena.x1 - 8.2, arena.x1 - 4.2, y + 3);
-  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]));
+  poblar(i, S, T, arena, E, calma, O.flatMap(o => o.que === 'colgado' ? [o.x - 1.8, o.x, o.x + 1.8] : [o.x]).concat(paso ? [paso.borde - 4, paso.borde - 2.4, paso.borde - 0.8, paso.otro + 1] : []));
   /* Pintura rupestre: una por zona, opcional y en alto (pide doble salto). Usa su propio azar para no alterar el resto del nivel */
   const rp = azarDe(semilla + '|pintura|' + i), lejos = p => p > 14 && p < arena.x0 - 6 && !T.some(t => p > t.x - 4 && p < t.puerta + 3) && !C.some(c => Math.abs(c.x - p) < 1.6) && !O.some(o => Math.abs(o.x - p) < (o.que === 'colgado' ? 5 : 2));
   const sitios = [...R.filter(p => !p.amp && !p.sube && !p.hielo && p.y <= 2.6).map(p => ({ x: (p.x0 + p.x1) / 2, y: p.y })), ...S.filter(s => s.y <= 1.5 && s.x1 - s.x0 > 4).map(s => ({ x: (s.x0 + s.x1) / 2, y: s.y }))].filter(q => lejos(q.x)), q0 = sitios.length ? sitios[Math.floor(rp() * sitios.length)] : { x: arena.x0 - 3, y: 0 };
-  const pintura = { x: +q0.x.toFixed(2), y: +(q0.y + 5.3).toFixed(2), base: q0.y };
+  const pintura = paso ? { x: paso.alta.x, y: +(paso.alta.y + 5.3).toFixed(2), base: paso.alta.y } : { x: +q0.x.toFixed(2), y: +(q0.y + 5.3).toFixed(2), base: q0.y };
   E.sort((a, b) => a.x - b.x).forEach((e, n) => { e.id = n; }); F.forEach((f, n) => { f.id = n; });
-  return { i, suelos: S, repisas: R, totems: T, malos: E, frutas: F, chorros: G, caidas: C, obst: O, calma, pintura, arena, inicio: { x: 1, y: 0 }, largo: x };
+  return { i, suelos: S, repisas: R, totems: T, malos: E, frutas: F, chorros: G, caidas: C, obst: O, calma, paso, pintura, arena, inicio: { x: 1, y: 0 }, largo: x };
 }
 export const crearNiveles = (N, pide, semilla) => { const Z = cuantasZonas(N, pide); let d = 0; return reparto(N, Z).map((t, i) => { const n = crearNivel(Z === 1 ? 0 : Z < 5 ? [0, 1, 2, 4][Z === 3 && i === 2 ? 3 : i] : i, t, d, semilla); d += t; return n; }); };
 export const repisaEn = (p, t) => { const d = p.amp ? p.amp * Math.sin(p.vel * t) : 0; return [p.x0 + d, p.x1 + d]; };
@@ -156,7 +165,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
   m.debil = () => 5 + (m.zona ? niveles[m.zona - 1].i : 4);   /* a cada jefe le duele más el arma del anterior; al primero, la del último */
   const energia = n => { yo.ener = Math.min(ENERGIA, yo.ener + n); };
 
-  m.irA = (z, h = m.hechos) => { m.zona = Math.max(0, Math.min(niveles.length - 1, z)); m.hechos = h; m.malos = []; m.salidos = 0; m.jefe = null; m.tiros = []; m.balas = []; m.venceT = 0; m.puertaT = {}; m.lluviaFrutas = []; m.puesto = []; m.merc = null; m.cansZ = 0; yo.brio = 0; m.frutas = m.nivel.frutas.map(f => ({ ...f }));
+  m.irA = (z, h = m.hechos) => { m.zona = Math.max(0, Math.min(niveles.length - 1, z)); m.hechos = h; m.malos = []; m.salidos = 0; m.jefe = null; m.tiros = []; m.balas = []; m.venceT = 0; m.puertaT = {}; m.lluviaFrutas = []; m.puesto = []; m.merc = null; m.cansZ = 0; yo.brio = 0; m.obra = { mask: 0, lleva: -1, pago: false, t: 0, hecho: false }; m.frutas = m.nivel.frutas.map(f => ({ ...f }));
     Object.assign(yo, { x: m.nivel.inicio.x, y: 0, vx: 0, vy: 0, suelo: true, dir: 1, inv: 1.5, atras: 0, burbuja: 0, cansado: 0, seguro: { x: 1, y: 0 } }); yo.vida = Math.max(yo.vida, VIDA);
     /* quien vuelve a entrar aparece en su último tótem */
     const T = m.nivel.totems.filter(t => t.k < h).at(-1); if (T) { yo.x = T.x; yo.seguro = { x: T.x, y: 0 }; m.salidos = m.nivel.malos.filter(e => e.x < T.x + 3).length; } ve('zona', { z: m.zona }); };
@@ -168,7 +177,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     const x0 = o.x; o.x += o.vx * dt; const borde = o.x + Math.sign(o.vx) * w, alt = sueloEn(borde); if (o.vx && alt > o.y + 0.3) { o.x = x0; o.pared = true; if (o === yo && !o.suelo && alt - o.y < 1 && o.vy < 6) o.vy = Math.sqrt(2 * GRAV * (alt - o.y + 0.25)); /* se agarra del borde */ } else o.pared = false;
     const y0 = o.y, pisaba = o.suelo; o.vy = Math.max(-26, o.vy - GRAV * dt); o.y += o.vy * dt; o.suelo = false; let piso = Math.max(sueloEn(o.x - w * 0.6), sueloEn(o.x + w * 0.6)); if (piso > y0 + 0.31) piso = sueloEn(o.x);
     if (o.vy <= 0) { if (o.y <= piso && y0 >= piso - 0.31) { o.y = piso; o.vy = 0; o.suelo = true; o.sobre = null; }
-      else if (!(o.bajaT > 0)) for (const p of m.nivel.repisas) { if (p.hielo && hieloEn(p, m.t) === 2) continue; const [a, b] = repisaEn(p, m.t), py = repisaY(p, m.t); if (o.x > a - w * 0.6 && o.x < b + w * 0.6 && ((y0 >= py - (p.sube ? 0.12 : 0.05) && o.y <= py) || (p.sube && pisaba && o.sobre === p && Math.abs(y0 - py) < 0.4))) { o.y = py; o.vy = 0; o.suelo = true; o.sobre = p; break; } } }
+      else if (!(o.bajaT > 0)) for (const p of m.nivel.repisas) { if (p.no || p.hielo && hieloEn(p, m.t) === 2) continue; const [a, b] = repisaEn(p, m.t), py = repisaY(p, m.t); if (o.x > a - w * 0.6 && o.x < b + w * 0.6 && ((y0 >= py - (p.sube ? 0.12 : 0.05) && o.y <= py) || (p.sube && pisaba && o.sobre === p && Math.abs(y0 - py) < 0.4))) { o.y = py; o.vy = 0; o.suelo = true; o.sobre = p; break; } } }
   }
 
   /* ── Daño propio ── */
@@ -272,10 +281,28 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
 
   /* ── Burbuja: alcanza a la tribu cuando alguien queda muy atrás ── */
   m.burbuja = (x, y, cruza = false) => { yo.burbuja = 0.9; yo.bx = yo.x; yo.by = yo.y; yo.ax = x; yo.ay = y; yo.atras = 0; ve('burbuja', { x: yo.x, y: yo.y, cruza }); };
+  /* En el tramo del puente la tribu puede separarse más: hay dos rutas y troncos por buscar */
+  const correa = x => { const P = m.nivel.paso; return P && x > P.x0 - 2 && x < P.otro + 1 ? CORREA_PASO : CORREA; };
+  /* ── El paso del monopolista ── */
+  m.precio = () => (m.obra.hecho ? PEAJE_C : PEAJE);
+  m.troncoDe = k => gente().find(o => o.lleva === k) || null;
+  m.faltan = () => Math.max(0, (cuantos() === 1 ? 2 : 3) - cuenta(m.obra.mask));
+  m.sumaObra = (mask, quien) => { const P = m.nivel.paso, O = m.obra, nuevo = mask & 7 & ~O.mask; if (!P || !nuevo) return; O.mask |= nuevo; if (O.lleva >= 0 && O.mask >> O.lleva & 1) O.lleva = -1;
+    if (!O.hecho && (O.mask === 7 || cuenta(O.mask) >= (cuantos() === 1 ? 2 : 3))) { O.mask = 7; O.hecho = true; ve('obra', { que: 'hecho', x: P.borde + 2, y: P.y + 3 }); if (yo.x < P.x1 + 20 && !m.vistos.has('puente')) { m.vistos.add('puente'); m.puntos += 5; for (let k = 0; k < 5; k++) m.lluviaFrutas.push({ x: P.borde - 3 - k * 2.4, y: P.y + 9, vy: 0, t: k }); } }
+    else if (!O.hecho) ve('obra', { que: 'pone', quien, x: P.borde, y: P.y + 3, van: cuenta(O.mask), faltan: m.faltan() }); };
+  m.puedePagar = () => { const P = m.nivel.paso; return !!P && !m.obra.pago && yo.suelo && !yo.lee && !yo.cansado && yo.y < P.y + 0.5 && yo.x > P.borde - 3.2 && yo.x < P.borde; };
+  function paga(e) { const baja = !!e.abajo && !yo.agacha; yo.agacha = !!e.abajo; if (!baja || !m.puedePagar()) return; yo.buffer = 0; yo.saltaba = true; const n = m.precio(), P = m.nivel.paso; if (yo.ener < n) { ve('obra', { que: 'nopuede', x: yo.x, y: yo.y, precio: n }); return; } yo.ener -= n; if (yo.esp && yo.ener < ARMAS[yo.esp].gasta) yo.esp = 0; m.obra.pago = true; ve('obra', { que: 'paga', x: P.reja, y: P.y + 1, precio: n }); }
+  function obrar(dt) { const P = m.nivel.paso, O = m.obra; if (!P) return; for (const o of gente()) if (o.obra) m.sumaObra(o.obra, o.s);
+    if (!yo.lee && !yo.cansado && !yo.burbuja) { if (!O.hecho && O.lleva < 0) { const k = P.troncos.findIndex((q, k) => !(O.mask >> k & 1) && !m.troncoDe(k) && Math.abs(q.x - yo.x) < 0.9 && Math.abs(q.y - yo.y) < 1.1); if (k >= 0) { O.lleva = k; ve('obra', { que: 'toma', x: yo.x, y: yo.y + 1 }); } }
+      if (O.lleva >= 0 && yo.x > P.x1) O.lleva = -1; if (O.lleva >= 0 && yo.suelo && yo.x > P.obra && yo.x < P.borde + 0.6) { const k = O.lleva; O.lleva = -1; m.sumaObra(1 << k, 'yo'); } }
+    if (!O.hecho && yo.x > P.x0 && yo.x < P.otro) { O.t += dt; if (!m.vistos.has('paso') && !yo.lee) { m.vistos.add('paso'); ve('conoce', { paso: true }); } if (O.t > VECINOS[0]) { O.t -= VECINOS[1]; const k = [0, 1, 2].find(k => !(O.mask >> k & 1) && k !== O.lleva && !m.troncoDe(k)); if (k !== undefined) m.sumaObra(1 << k, 'vecinos'); } }
+    /* el puente de Don Barrera sale del agua para quien pagó, y mientras alguien lo cruza */
+    for (const p of m.nivel.repisas) if (p.tabla !== undefined) p.no = !(O.hecho || cuenta(O.mask) > p.tabla); else if (p.peaje) { const en = o => o.x > p.x0 - 0.3 && o.x < p.x1 + 0.3 && o.y > p.y - 0.5 && o.y < p.y + 2.6; p.no = !(O.pago || (!p.no && en(yo)) || gente().some(o => o.y < p.y + 0.4 && o.suelo && o.x > p.x0 + 0.3 && en(o))); } }
+
   function juntos(dt) {
     const L = corren(); if (!L.length || yo.lee || yo.burbuja || m.venceT) { yo.atras = 0; return; }
     const lider = L.reduce((a, b) => (b.x > a.x ? b : a)), enArena = dentro(lider.x) && !dentro(yo.x) && (m.jefe || lider.enArena > 4); const T = cierra();
-    if ((lider.x - yo.x > CORREA && !(T && lider.x < T.puerta && yo.x > T.x - 2)) || enArena) { yo.atras += dt; if (yo.atras > (enArena ? 1.5 : 1.1)) { const s = lider.suelo ? lider.y : Math.max(0, sueloEn(lider.x)); m.burbuja(lider.x - 0.8 > m.nivel.arena.x0 || !enArena ? lider.x : m.nivel.arena.x0 + 1.5, s + 0.1); } } else yo.atras = 0;
+    if ((lider.x - yo.x > correa(yo.x) && !(T && lider.x < T.puerta && yo.x > T.x - 2)) || enArena) { yo.atras += dt; if (yo.atras > (enArena ? 1.5 : 1.1)) { const s = lider.suelo ? lider.y : Math.max(0, sueloEn(lider.x)); m.burbuja(lider.x - 0.8 > m.nivel.arena.x0 || !enArena ? lider.x : m.nivel.arena.x0 + 1.5, s + 0.1); } } else yo.atras = 0;
   }
 
   /* Gestos para la tribu: frases fijas, sin texto libre. No pasan por las acciones: nunca pueden golpear */
@@ -287,9 +314,9 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     if (yo.inv > 0) yo.inv -= dt; if (yo.espera > 0) yo.espera -= dt; if (yo.atq > 0) yo.atq -= dt; if (yo.golpeT > 0) yo.golpeT -= dt; if (yo.bajaT > 0) yo.bajaT -= dt;
     for (const o of m.otros.values()) { o.enArena = o.zona === m.zona && dentro(o.x) ? (o.enArena || 0) + dt : 0; }
     for (const k in m.puertaT) if (m.puertaT[k].t > 0) m.puertaT[k].t -= dt;
-    if (yo.burbuja > 0) { yo.burbuja = Math.max(0, yo.burbuja - dt); const u = 1 - yo.burbuja / 0.9, s = u * u * (3 - 2 * u); yo.x = yo.bx + (yo.ax - yo.bx) * s; yo.y = yo.by + (yo.ay - yo.by) * s + Math.sin(u * Math.PI) * 2.5; yo.vx = yo.vy = 0; if (!yo.burbuja) { yo.seguro = { x: yo.ax, y: Math.max(0, sueloEn(yo.ax)) }; yo.inv = 1.5; } }
+    if (yo.burbuja > 0) { yo.burbuja = Math.max(0, yo.burbuja - dt); const u = 1 - yo.burbuja / 0.9, s = u * u * (3 - 2 * u); yo.x = yo.bx + (yo.ax - yo.bx) * s; yo.y = yo.by + (yo.ay - yo.by) * s + Math.sin(u * Math.PI) * 2.5; yo.vx = yo.vy = 0; if (!yo.burbuja) { if (sueloEn(yo.ax) > -50) yo.seguro = { x: yo.ax, y: sueloEn(yo.ax) }; yo.inv = 1.5; } }
     else if (yo.cansado > 0) { const ayuda = corren().some(o => !o.cansado && Math.hypot(o.x - yo.x, o.y - yo.y) < 1.7); yo.cansado -= dt * (ayuda ? 4 : 1); yo.vx = 0; mover(yo, dt, MEDIO); if (yo.y < -6) { yo.x = yo.seguro.x; yo.y = yo.seguro.y; yo.vy = 0; } if (yo.cansado <= 0) { yo.cansado = 0; yo.vida = Math.min(VIDA, 3 + m.cansZ); yo.inv = 2.5 + Math.min(3, m.cansZ - 1) * 0.6; /* quien se cansa varias veces en una zona vuelve con más vida y protección: solo cambia su propio cuerpo */ ve('levanta', { x: yo.x, y: yo.y, ayuda }); } }
-    else if (!yo.lee) {
+    else if (!yo.lee) { const xA = yo.x; if (L.paso) paga(e);
       const meta = (yo.golpeT > 0 ? yo.vx / VEL : e.x || 0) * VEL * (yo.carga > 0.3 ? 0.75 : 1) * (yo.frio > 0 ? 0.65 : 1); yo.vx += (meta - yo.vx) * Math.min(1, dt * (yo.suelo ? 16 : 9)); if (e.x) yo.dir = e.x > 0 ? 1 : -1;
       if (yo.sobre && yo.sobre.amp && yo.suelo) yo.x += yo.sobre.amp * (Math.sin(yo.sobre.vel * m.t) - Math.sin(yo.sobre.vel * (m.t - dt)));
       if (e.salta && !yo.saltaba) yo.buffer = 0.13; yo.saltaba = !!e.salta; if (yo.buffer > 0) yo.buffer -= dt; if (yo.suelo) { yo.coyote = 0.1; yo.doble = false; } else yo.coyote -= dt;
@@ -298,7 +325,8 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
       const antes = yo.suelo, vy = yo.vy; mover(yo, dt, MEDIO); if (yo.suelo && !antes && vy < -7) ve('cae', { x: yo.x, y: yo.y });
       if (yo.suelo && !yo.sobre && sueloEn(yo.x - 0.7) === yo.y && sueloEn(yo.x + 0.7) === yo.y) yo.seguro = { x: yo.x, y: yo.y };
       /* bordes: puerta del tótem, compañeros lejos, arena cerrada */
-      const T = cierra(), otros = corren(), tope = T ? T.puerta - 0.5 : m.jefe && m.jefe.acc !== 'cae' ? L.arena.x1 - 0.5 : L.largo - 0.5; let min = 0.3; if (m.jefe && dentro(yo.x)) min = L.arena.x0 + 0.5; yo.x = Math.max(min, Math.min(tope, yo.x)); if (otros.length) { const ultimo = Math.min(...otros.map(o => o.x)); if (yo.x > ultimo + CORREA + 2 && yo.vx > 0 && !dentro(yo.x)) { yo.x = Math.max(ultimo + CORREA + 2, yo.x - yo.vx * dt); } }
+      const T = cierra(), otros = corren(), tope = T ? T.puerta - 0.5 : m.jefe && m.jefe.acc !== 'cae' ? L.arena.x1 - 0.5 : L.largo - 0.5; let min = 0.3; if (m.jefe && dentro(yo.x)) min = L.arena.x0 + 0.5; yo.x = Math.max(min, Math.min(tope, yo.x)); if (otros.length) { const ultimo = Math.min(...otros.map(o => o.x)); if (yo.x > ultimo + correa(ultimo) + 2 && yo.vx > 0 && !dentro(yo.x)) { yo.x = Math.max(ultimo + correa(ultimo) + 2, yo.x - yo.vx * dt); } }
+      if (L.paso && !m.obra.pago && xA <= L.paso.reja && yo.x > L.paso.reja && yo.y < L.paso.y + 2.6) { yo.x = L.paso.reja; yo.vx = 0; }   /* la reja del peaje */
       if (yo.y < -6) caer();
       /* lanzar: toque = tiro normal; mantener y soltar = tiro cargado */
       if (e.ataca) { if (!yo.ataca && yo.espera <= 0) atacar(e.arriba, false); yo.carga += yo.esp ? 0 : dt; if (yo.carga >= 0.7 && !yo.lista) { yo.lista = true; ve('carga', {}); } } else { if (yo.lista && yo.ataca) atacar(e.arriba, true); yo.carga = 0; yo.lista = false; } yo.ataca = !!e.ataca;
@@ -317,7 +345,7 @@ export function crearMundo({ N, semilla = 'x', zonas = 0, nivel = 'normal', zona
     for (const f of m.lluviaFrutas) { if (f.vy != null) { f.vy -= 14 * dt; f.y += f.vy * dt; const s = Math.max(0, sueloEn(f.x)) + 0.7; if (f.vy < 0 && f.y < s) { f.y = s; f.vy = null; } } } m.lluviaFrutas = m.lluviaFrutas.filter(f => !f.no);
 
     if (m.modo !== 'sigue') { pasoMalos(dt); pasoJefe(dt); } else { for (const e of m.malos) { if (e.toque > 0) e.toque -= dt; e.t += dt; e.tx += (e.vx || 0) * dt; e.x += (e.tx - e.x) * Math.min(1, dt * 10); e.y += (e.ty - e.y) * Math.min(1, dt * 10); } const j = m.jefe; if (j) { j.t += dt; if (j.toque > 0) j.toque -= dt; if (j.acc === 'embiste' && j.t > DUDA) j.tx += j.dir * 13 * dt; j.x += (j.tx - j.x) * Math.min(1, dt * 11); j.y += (j.ty - j.y) * Math.min(1, dt * 12); j.g += (j.tg - j.g) * Math.min(1, dt * 8); } }
-    mercado(dt);
+    mercado(dt); obrar(dt);
     /* Pingüifreno: cada equipo mira si su propio cuerpo está en el soplo. No hace daño, solo vuelve lento */
     if (yo.frio > 0) yo.frio -= dt; if (!yo.lee && !yo.cansado && !yo.burbuja && !(yo.inv > 1)) for (const e of m.malos) if (e.tipo === 'freno' && e.acc === 'sopla') { const d = (yo.x - e.x) * e.dir; if (d > -0.3 && d < SOPLO && Math.abs(yo.y - e.y) < 1.5) { if (!(yo.frio > 0)) ve('frio', { x: yo.x, y: yo.y }); yo.frio = 1.5; } }
     for (const e of m.malos) if (TIPOS_E[e.tipo].idea && !m.vistos.has(e.tipo) && Math.abs(e.x - yo.x) < 9 && !yo.lee) { m.vistos.add(e.tipo); ve('conoce', { tipo: e.tipo }); }
