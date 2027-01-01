@@ -18,6 +18,7 @@ const TIPO = { escama: `
         float e = smoothstep(.0, .24, sqrt(d2) - sqrt(d1)); float oE = 1. - smoothstep(.11, .5, vAc); oH += oE * e * .9; diffuseColor.rgb *= mix(1., (.74 + .26 * e) * (.93 + .14 * id), oE * oC); }`,
   humedo: `
       { float d = ro(vLo * 9.); oH += oP * smoothstep(.45, .8, d) * .5; diffuseColor.rgb *= 1. + oP * (d - .5) * .16; }` };
+TIPO.escamita = TIPO.escama.replace('4.3', '7.5').replace('e * .9', 'e * .42').replace('.74 + .26 * e', '.86 + .14 * e');   /* la misma escama, a la medida de un enemigo pequeño */
 const organico = (m, tipo = '') => { m.onBeforeCompile = s => { s.uniforms.BORDE = BORDE; s.uniforms.detalle = detalle;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float acab; varying float vAc; varying vec3 vLo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLo = position; vAc = acab;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -30,12 +31,12 @@ const organico = (m, tipo = '') => { m.onBeforeCompile = s => { s.uniforms.BORDE
       float a = ro(vLo * 15.), b = ro(vLo * 44.), c = ro(vLo * vec3(46., 6., 46.));
       oH = oP * (a * .14 + b * .06) + oQ * (abs(a - .5) * .55 + b * .30) + oM * c * .9;
       diffuseColor.rgb *= 1. + (oP * (a - .5) * .10 + oQ * ((a - .5) * .30 + (b - .5) * .20) + oM * (c - .5) * .28);${TIPO[tipo] || ''} }`)
-  .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, ${tipo === 'humedo' ? '.36' : tipo === 'escama' ? '.66' : '.8'}, oP); roughnessFactor = mix(roughnessFactor, .93, oQ); roughnessFactor = mix(roughnessFactor, .74, oM);`)
+  .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, ${tipo === 'humedo' ? '.36' : tipo.startsWith('escam') ? '.66' : '.8'}, oP); roughnessFactor = mix(roughnessFactor, .93, oQ); roughnessFactor = mix(roughnessFactor, .74, oM);`)
   .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     if (oC > .01) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float de = dot(sx, r1); vec3 gr = sign(de) * (dFdx(oH) * r1 + dFdy(oH) * r2); normal = normalize(abs(de) * normal - .011 * ${TIPO[tipo] ? '1.5' : '1.'} * oC * smoothstep(.15, .5, dot(normal, normalize(vViewPosition))) * gr); }`)
   .replace('#include <opaque_fragment>', `float fl = 1. - saturate(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .75 + vec3(.3, .27, .2) * (1. - .55 * oQ)) * ${tipo ? '.35' : '1.'} * pow(fl, 2.6) * smoothstep(-.35, .75, normal.y + normal.x * -.35) + BORDE * ${tipo ? '.55' : '1.'} * (1. - .6 * oM) * pow(fl, 2.2) + diffuseColor.rgb * vec3(.20, .05, .02) * oP * fl;
 #include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'organico' + tipo; return m; };
-const VIVO2 = { ...VIVO, fijo: organico(mat({ roughness: 0.8 })) }, VIVO3 = { ...VIVO, fijo: organico(mat({ roughness: 0.8 }), 'jefe'), escama: organico(mat({ roughness: 0.7 }), 'escama'), humedo: organico(mat({ roughness: 0.4 }), 'humedo') }, organicos = new Map();
+const VIVO2 = { ...VIVO, fijo: organico(mat({ roughness: 0.8 })) }, VIVO3 = { ...VIVO, fijo: organico(mat({ roughness: 0.8 }), 'jefe'), escama: organico(mat({ roughness: 0.7 }), 'escama'), humedo: organico(mat({ roughness: 0.4 }), 'humedo') }, VIVO4 = { ...VIVO3, escama: organico(mat({ roughness: 0.7 }), 'escamita') }, TONO = { jefes2: 1.35, malos2: 1.3 }, organicos = new Map();
 /* Grano fino de corteza y roca: relieve en el material, sin sumar triángulos. detalle 0 lo apaga en equipos lentos */
 export const detalle = { value: 1 };
 export const grano = (m, tipo) => { m.onBeforeCompile = s => { s.uniforms.detalle = detalle; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLo = position;');
@@ -52,7 +53,7 @@ export const grano = (m, tipo) => { m.onBeforeCompile = s => { s.uniforms.detall
 const CORTEZA = { fijo: grano(mat({ roughness: 0.82 }), 'corteza') }, ROCA = { fijo: grano(mat({ roughness: 0.86 }), 'roca'), tinte: grano(mat({ roughness: 0.86 }), 'roca') };
 const GRANO = { palmera: CORTEZA, gigante: CORTEZA, tronco: CORTEZA, choza: CORTEZA, columna: ROCA, penasco: ROCA, piedra0: ROCA, piedra1: ROCA, piedra2: ROCA, totem: ROCA, puerta: ROCA, hito: ROCA };
 export const materialDe = (g, m) => (GRANO[g] && GRANO[g][m]) || MAT[m] || MAT.fijo;
-const V1 = new Set(['tribu2', 'jefes2']);   /* archivos de la renovación: traen el acabado en el alfa */
+const V1 = new Set(['tribu2', 'jefes2', 'malos2']);   /* archivos de la renovación: traen el acabado en el alfa */
 const grupos = new Map(), lotes = new Map();
 export const hay = g => grupos.has(g);
 async function leer(nombre) {
@@ -65,10 +66,10 @@ async function leer(nombre) {
     gltf.scene.traverse(o => { if (!o.isMesh) return; const [g, m] = o.name.split('__'), geo = o.geometry;
       if (V1.has(nombre)) { const c = geo.attributes.color, a = new Float32Array(c.count); for (let i = 0; i < c.count; i++) a[i] = c.getW(i); geo.setAttribute('acab', new THREE.BufferAttribute(a, 1)); }
       for (const k of ['normal', 'color']) geo.setAttribute(k, plano(geo.attributes[k]));
-      if (nombre === 'jefes2' && m !== 'luz') { const v = geo.attributes.color.array; for (let i = 0; i < v.length; i++) v[i] = Math.pow(v[i], 1.35); }   /* los jefes reciben más luz de la zona: tono más hondo */
+      if (TONO[nombre] && m !== 'luz') { const v = geo.attributes.color.array; for (let i = 0; i < v.length; i++) v[i] = Math.pow(v[i], TONO[nombre]); }   /* jefes y enemigos reciben más luz de la zona: tono más hondo */
       ((sueltas[g] ||= {})[m] ||= []).push(geo); });
     for (const g in sueltas) nuevos.push([g, Object.entries(sueltas[g]).map(([m, l]) => { const geo = l.length > 1 ? mergeGeometries(l) : l[0]; if (!geo) throw new Error('modelo ' + g); return { m, geo }; })]);
-    nuevos.forEach(([g, l]) => { grupos.set(g, l); if (nombre !== 'escenario') vivos.add(g); if (V1.has(nombre)) organicos.set(g, nombre === 'jefes2' ? VIVO3 : VIVO2); });   /* todo el archivo o nada */
+    nuevos.forEach(([g, l]) => { grupos.set(g, l); if (nombre !== 'escenario') vivos.add(g); if (V1.has(nombre)) organicos.set(g, nombre === 'jefes2' ? VIVO3 : nombre === 'malos2' ? VIVO4 : VIVO2); });   /* todo el archivo o nada */
     return true;
   } catch (e) { console.warn('Modelos «' + nombre + '» no disponibles:', e.message); return false; }
 }
