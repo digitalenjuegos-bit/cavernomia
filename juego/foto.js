@@ -1,7 +1,7 @@
 /* Aspecto casi fotográfico. Materiales escaneados de Poly Haven y ambientCG, licencia CC0; se preparan con
    modelos/escaneos/preparar.py. ?foto=0 lo apaga. No toca reglas, red ni nota: solo cambia cómo se dibuja cada zona.
    Cada zona descarga lo suyo poco antes de llegar; mientras tanto, o si algo no carga, queda el dibujo de siempre.
-   Tres calidades: 2 completa · 1 sin acabado de cámara y con menos plantas · 0 dibujo de siempre. */
+   Tres calidades: 2 completa · 1 sin acabado de cámara y con menos plantas · 0 dibujo de siempre (solo con ?foto=0 o en pruebas: el juego nunca baja hasta aquí solo). */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -18,7 +18,7 @@ const ZONAS = [
 export async function crearFoto(R, alListo = () => {}) {
   const L = new THREE.TextureLoader(), alto = Math.min(8, R.capabilities.getMaxAnisotropy()), tex = (n, color, rep = THREE.RepeatWrapping) => L.loadAsync(AQUI + n + '.webp').then(t => { t.wrapS = t.wrapT = rep; t.anisotropy = alto; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; });
   /* Los materiales que comparten dos zonas (palma, musgo) se piden al navegador una sola vez: quedan en su caché */
-  const listas = new Map(); const trae = i => { if (listas.has(i)) return listas.get(i); const Z = ZONAS[i], q = Promise.all([Promise.all(Z.tex.flatMap(n => [tex(n + '_c', true), tex(n + '_r')])), tex('fondo' + i, true, THREE.MirroredRepeatWrapping), fetch(AQUI + 'luz' + i + '.bin').then(r => { if (!r.ok) throw new Error('luz ' + i); return r.arrayBuffer(); }), Promise.all(Z.mata.map(p => new GLTFLoader().loadAsync(AQUI + p[0] + '.gltf'))), Z.lava ? tex('lava_e', true) : null]).then(d => { q.lista = { i, d }; return q.lista; }); q.catch(() => {}); listas.set(i, q); return q; };
+  const listas = new Map(); const trae = i => { if (listas.has(i)) return listas.get(i); const Z = ZONAS[i], q = Promise.all([Promise.all(Z.tex.flatMap(n => [tex(n + '_c', true), tex(n + '_r')])), tex('fondo' + i, true, THREE.MirroredRepeatWrapping), fetch(AQUI + 'luz' + i + '.bin').then(r => { if (!r.ok) throw new Error('luz ' + i); return r.arrayBuffer(); }), Promise.all(Z.mata.map(p => new GLTFLoader().loadAsync(AQUI + p[0] + '.gltf'))), Z.lava ? tex('lava_e', true) : null]).then(d => { q.lista = { i, d }; return q.lista; }); q.catch(() => { if (listas.get(i) === q) listas.delete(i); }); listas.set(i, q); return q; };
   const cieloDe = bin => { const w = bin.byteLength > 1e5 ? 256 : 128, h = w / 2, eq = new THREE.DataTexture(new Uint16Array(bin), w, h, THREE.RGBAFormat, THREE.HalfFloatType); eq.mapping = THREE.EquirectangularReflectionMapping; eq.minFilter = eq.magFilter = THREE.LinearFilter; const a = eq.image.data, b = new Uint16Array(a.length); for (let y = 0; y < h; y++) b.set(a.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4); eq.image.data = b; eq.needsUpdate = true; const pm = new THREE.PMREMGenerator(R), o = pm.fromEquirectangular(eq); pm.dispose(); eq.dispose(); return o; };
   const T = { value: 0 }, BL = { value: null };
   /* PISAN: quién pasa cerca (x, y, z, fuerza) · GOTAS: dónde cayó algo al agua (x, z, momento, fuerza) */
@@ -107,12 +107,14 @@ export async function crearFoto(R, alListo = () => {}) {
 
   let puesta = false, calidad = 2, guardado = null, mias = [], xAntes = null, vel = 0;
   const liso = g => { let q = g.clone(); q.deleteAttribute('color'); q.deleteAttribute('normal'); q = mergeVertices(q, 0.002); q.computeVertexNormals(); return q; };
+  /* Si la descarga de una zona falla, se reintenta mientras se siga en ella: 2, 4, 8 s y luego cada 15 */
+  let turno = 0; const pide = (i, n = 0, t = ++turno) => trae(i).then(() => { if (t === turno) alListo(i); }).catch(e => { if (t !== turno) return; if (!n) console.warn('Zona sin aspecto fotográfico, se reintenta:', e.message); setTimeout(() => { if (t === turno) pide(i, n + 1, t); }, Math.min(15000, 2000 * 2 ** n)); });
   const F = { pisan(L) { PISAN.value.forEach((v, i) => { const o = L[i]; if (o) v.set(o.x, o.y, o.z, o.w); else v.set(0, -99, 0, 0); }); }, gota(x, z, f) { GOTAS.value[gota++ % 6].set(x, z, T.value, f); }, get sueltos() { return puesta && zona ? zona.sueltos : null; }, get zona() { return zona && zona.i; }, prepara: trae, get activa() { return puesta && calidad > 0; }, get calidad() { return calidad; },
-    baja() { if (!puesta || calidad < 1) return false; calidad--; return true; }, pon(n) { calidad = n; },
+    baja() { if (!puesta || calidad < 2) return false; calidad--; return true; }, pon(n) { calidad = n; },
     quitar({ R, esc }) { if (!puesta) return; puesta = false; esc.environment = null; esc.environmentIntensity = 1; R.toneMapping = THREE.NoToneMapping; if (guardado) guardado.forEach(f => f()); guardado = null; mias.forEach(o => o.geometry.dispose()); mias = []; F.sigue = null; },
     /* Cambia de ropa la zona ya construida */
     vestir({ i, R, esc, grupo, nivel, tierra, piezasDe, luz: sol, hemi, agua: rio, sierras, bruma, aves, loma, azar }) {
-      if (calidad < 1) return; if (!arma(i)) { trae(i).then(() => alListo(i)).catch(e => console.warn('Zona sin aspecto fotográfico:', e.message)); return; } if (i + 1 < ZONAS.length) setTimeout(() => { if (zona && zona.i === i && calidad > 0) trae(i + 1); }, 6000);
+      if (calidad < 1) return; if (!arma(i)) { pide(i); return; } if (i + 1 < ZONAS.length) setTimeout(() => { if (zona && zona.i === i && calidad > 0) trae(i + 1); }, 6000);
       const { Z, MT, fondo, esp: especies, env } = zona; puesta = true; const r = azar, nuevo = [], volver = [], apaga = o => { const v = o.visible; o.visible = false; volver.push(() => { o.visible = v; }); };
       esc.environment = env.texture; esc.environmentIntensity = Z.env; const fI = sol.intensity, hI = hemi.intensity, sc = sol.color.clone(), ff = [esc.fog.near, esc.fog.far]; sol.color.set(Z.sol[0]); sol.intensity = Z.sol[1]; hemi.intensity = Z.hemi; esc.fog.color.set(Z.niebla[0]); esc.fog.near = Z.niebla[1]; esc.fog.far = Z.niebla[2]; volver.push(() => { sol.color.copy(sc); sol.intensity = fI; hemi.intensity = hI; [esc.fog.near, esc.fog.far] = ff; });
       sierras.forEach(apaga); bruma.forEach(apaga); aves.forEach(apaga);
