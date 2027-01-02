@@ -126,10 +126,12 @@ export function crearSync(enviar, cada = 10000) {
     sucio = false; prisa = false; ultimo = Date.now();
     enVuelo = Promise.resolve().then(() => enviar(false)).catch(() => { sucio = true; }).then(() => { enVuelo = null; programar(); });
   }
-  const alSalir = () => { if (!cerrado && (sucio || enVuelo)) { sucio = false; Promise.resolve().then(() => enviar(true)).catch(() => { sucio = true; programar(); }); } };
+  let saliendo = 0;
+  const alSalir = () => { if (!cerrado && (sucio || enVuelo)) { sucio = false; saliendo++; Promise.resolve().then(() => enviar(true)).catch(() => { sucio = true; programar(); }).then(() => { saliendo--; }); } };
   const oculto = () => { if (document.hidden) alSalir(); };
   if (typeof document !== 'undefined') { addEventListener('pagehide', alSalir); document.addEventListener('visibilitychange', oculto); }
   return {
+    pendiente: () => sucio || !!enVuelo || saliendo > 0,
     marcar(urgente) { if (cerrado) return; sucio = true; if (urgente) prisa = true; programar(); },
     /* Deja de enviar y espera a que termine lo que ya salió (para poder borrar el avance después) */
     async cerrar() {

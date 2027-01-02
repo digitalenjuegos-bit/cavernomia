@@ -6,3 +6,5 @@
 .cv-mapa .cara { position: absolute; bottom: 5px; height: min(100%, 92px); aspect-ratio: 1; transform: translateX(-50%); transition: left .8s linear; background: 0 0/1600% 100% no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); }
 .cv-mapa .pts { text-align: right; font-weight: 900; font-size: clamp(20px, 2.2vw, 38px); font-variant-numeric: tabular-nums; } .cv-mapa .fila.primero .pts { color: #ffd23c; }
 @media (prefers-reduced-motion: reduce) { .cv-mapa .cara { transition: none; } }
+
+.sala-leyenda { color: #b8c6ff; font-size: 14px; margin: 0 0 10px; } .sala-leyenda b { color: #fff; }

@@ -63,7 +63,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     }
     if (e === 'jugando' || e === 'fin') {
       const llegaron = js.filter(j => j.llegada > 0).length;
-      $('sResumen').textContent = js.length + ' ' + (js.length === 1 ? JUEGO.palabraJugador || 'jugador' : PLURAL) + (llegaron ? ' · ' + llegaron + (llegaron === 1 ? ' llegó' : ' llegaron') + ' a la meta' : '') + (e === 'fin' ? ' · RESULTADO FINAL' : '');
+      $('sResumen').textContent = js.length + ' ' + (js.length === 1 ? JUEGO.palabraJugador || 'jugador' : PLURAL) + (llegaron ? ' · ' + llegaron + (llegaron === 1 ? ' llegó' : ' llegaron') + ' a la meta' : '') + (e === 'fin' ? ' · RESULTADO FINAL' : '') + pendientesDe(js);
       $('sRegla').textContent = e === 'jugando' ? reglaDe(sala.op) : '';
       $('sPodio').hidden = e !== 'fin';
       abierta().hidden = e !== 'fin';
@@ -73,6 +73,8 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     }
     if (vivo) vivo.pintar(js, sala);
   }
+  /* Sin nombres ni aciertos: esta página se proyecta */
+  const pendientesDe = js => { const faltan = js.filter(j => !(j.llegada > 0) && !j.fin).length, sin = js.filter(j => !j.activo && !j.fin).length; return (faltan ? ' · ' + faltan + ' con preguntas pendientes' : js.length ? ' · nadie con preguntas pendientes' : '') + (sin ? ' · ' + sin + ' sin señal' : ''); };
   /* Tabla de la carrera: cada fila se conserva y se desliza a su nuevo puesto; la flecha dice cuántos puestos subió o bajó en los últimos segundos */
   function pintarTabla(js, e) {
     const caja = $('sTabla'), t = Date.now(), vistos = new Set(js.map(j => j.id)); if (filasSala !== sala.id) { filasSala = sala.id; filas.clear(); caja.textContent = ''; }

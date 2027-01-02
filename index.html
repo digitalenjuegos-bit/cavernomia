@@ -20,28 +20,36 @@
   <div id="inicio"></div>
   <button class="cv-pj" id="cvPj" type="button" aria-label="Cambiar de personaje"><img id="cvPjFoto" alt=""><span><b id="cvPjNombre"></b><small id="cvPjLema"></small></span><em>CAMBIAR ▸</em></button>
   <div class="cv-menu"><button class="ev-btn azul" id="cvComo" type="button">CÓMO JUGAR</button>
-  <button class="ev-btn naranja" id="cvVer" type="button" hidden>VER TRÁILER ▶</button>
+  <button class="ev-btn naranja" id="cvVer" type="button">VER TRÁILER ▶</button>
   <button class="ev-btn gris" id="cvAj" type="button">AJUSTES</button></div>
 </section>
 <div class="ev-overlay" id="cvAjCapa" hidden role="dialog" aria-modal="true" aria-label="Ajustes"><div class="ev-card cv-como cv-ajustes" id="cvAjCard"></div></div>
 <div class="ev-overlay" id="cvPjCapa" hidden role="dialog" aria-modal="true" aria-label="Elige tu personaje"><div class="ev-card cv-galeria">
   <h2>ELIGE TU PERSONAJE</h2><p class="cv-nota">Todos juegan igual: escoge el que más te guste.</p>
   <div class="cv-pjs" id="cvPjs"></div><div class="ev-row"><button class="ev-btn verde" id="cvPjListo" type="button">LISTO ▸</button></div></div></div>
-<div class="ev-overlay" id="cvComoCapa" hidden role="dialog" aria-modal="true"><div class="ev-card cv-como">
+<div class="ev-overlay" id="cvComoCapa" hidden role="dialog" aria-modal="true" aria-label="Cómo jugar"><div class="ev-card cv-como cv-guiaf">
   <h2>CÓMO JUGAR</h2>
-  <ol>
-    <li><b>Avanza hacia la derecha.</b> Salta huecos, sube repisas y lánzales lo que tengas a los enemigos. También puedes caerles encima.</li>
-    <li><b>Responde en los tótems.</b> Cada uno guarda una pregunta. Si aciertas, ganas un arma mejor y recuperas vida; con aciertos seguidos el arma golpea más fuerte. Si fallas, sigues con la piedra.</li>
-    <li><b>Vence al jefe</b> que cuida la salida de cada zona. Siempre avisa antes de atacar: míralo, esquiva y golpea.</li>
-    <li><b>Cada jefe vencido te deja un arma.</b> Equípala cuando quieras: gasta energía, que recuperas al acertar preguntas y comer fruta. A cada jefe le duele más el arma del jefe anterior.</li>
-    <li><b>Si te quedas sin vida,</b> descansas unos segundos y vuelves. Nunca pierdes preguntas ni avance.</li>
-    <li><b>En la sala con tu curso juegas en una tribu de hasta cuatro.</b> Todos se ven en la misma pantalla, cada uno desde su equipo. La puerta de cada tótem espera a que los demás respondan (40 segundos como máximo) y, si alguien está cansado, acércate: se levanta más rápido.</li>
-    <li><b>Busca la pintura de cada zona.</b> Está en alto y se alcanza con doble salto. Es opcional: no da puntos, pero guarda un ejemplo de la vida real.</li>
-    <li><b>Gana la tribu con mejor promedio de puntos.</b> Lo que más suma son los aciertos; luego, vencer enemigos y jefes, y la comida.</li>
-    <li><b>Tu nota sale solo de tus aciertos.</b> Si al final te falta alguna pregunta, la respondes ahí mismo.</li>
-  </ol>
+  <div class="cv-dos"><p><b>Tu nota</b> sale solo de las preguntas que respondes tú. Nada más la sube ni la baja.</p><p><b>Los puntos de aventura</b> son para el ranking: aciertos, enemigos, jefes, comida y ayuda a la tribu.</p></div>
+  <div class="cv-pasos">
+    <div class="cv-paso"><img data-src="juego/guia/mover.webp" alt=""><b>Avanza a la derecha</b><p>Cruza huecos y sube repisas. Con dos saltos llegas más alto.</p></div>
+    <div class="cv-paso"><img data-src="juego/guia/atacar.webp" alt=""><b>Lanza y esquiva</b><p>Lanza tu arma a los enemigos o cáeles encima. El jefe siempre avisa antes de atacar.</p></div>
+    <div class="cv-paso"><img data-src="juego/guia/totem.webp" alt=""><b>Responde en los tótems</b><p>Cada uno guarda una pregunta. Si aciertas, mejoras tu arma y recuperas vida.</p></div>
+    <div class="cv-paso"><img data-src="juego/guia/tribu.webp" alt=""><b>Juega con tu tribu</b><p>Son hasta cuatro en la misma pantalla. Si alguien se cansa, acércate: se levanta más rápido.</p></div>
+    <div class="cv-paso"><img data-src="juego/guia/consejo.webp" alt=""><b>Consejo de la Tribu</b><p>Cuando queda poco tiempo, la aventura para y respondes lo que te falta.</p></div>
+  </div>
+  <h3>Objetos para llegar más lejos</h3>
+  <div class="cv-pasos">
+    <div class="cv-paso"><img data-src="juego/guia/liana.webp" alt=""><b>Liana</b><p>Salta hacia ella para agarrarte. Balancéate y salta otra vez para soltarte.</p></div>
+    <div class="cv-paso"><img data-src="juego/guia/tronco.webp" alt=""><b>Tronco</b><p>Se inclina con el peso. Si unos bajan, otros llegan más alto.</p></div>
+    <div class="cv-paso"><img data-src="juego/guia/polea.webp" alt=""><b>Polea</b><p>La plataforma que pesa más baja y la otra sube.</p></div>
+  </div>
+  <h3>Retos opcionales</h3>
+  <div class="cv-pasos">
+    <div class="cv-paso"><img data-src="juego/guia/reto.webp" alt=""><b>Decidan en tribu</b><p>Construir, comprar, producir o pedir prestado: cada zona trae un reto de economía. Acércate y pulsa S, ↓ o el botón que se enciende. Siempre hay otro camino.</p></div>
+  </div>
+  <details><summary>Ver todos los controles</summary>
   <table class="cv-teclas"><tr><th></th><th>Computadora</th><th>Celular</th></tr>
-    <tr><td>Moverte</td><td data-tecla="mover">A D o flechas ← →</td><td>Botones ◀ ▶</td></tr>
+    <tr><td>Moverte</td><td data-tecla="mover">A D o flechas ← →</td><td>Cruz ◀ ▶</td></tr>
     <tr><td>Saltar (dos veces en el aire)</td><td data-tecla="salta">Espacio, W o ↑</td><td>Botón SALTAR</td></tr>
     <tr><td>Lanzar</td><td data-tecla="ataca">X, J, Enter o clic</td><td>Botón LANZAR</td></tr>
     <tr><td>Lanzamiento fuerte</td><td>Mantén casi un segundo y suelta</td><td>Mantén y suelta</td></tr>
@@ -50,6 +58,7 @@
     <tr><td>Bajar de una repisa</td><td>S o ↓ con saltar</td><td>Botón BAJAR (se enciende sobre la repisa)</td></tr>
     <tr><td>Avisar a tu tribu</td><td>R, T, Y, U o botón 💬</td><td>Botón 💬</td></tr>
     <tr><td>Responder</td><td>Clic, o teclas 1 a 4</td><td>Toca la respuesta</td></tr></table>
+  </details>
   <div class="ev-row"><button class="ev-btn azul" id="cvComoCerrar" type="button">ENTENDIDO</button></div></div></div>
 
 <main id="juego" hidden>

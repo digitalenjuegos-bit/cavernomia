@@ -380,6 +380,8 @@ export async function iniciarEvaluacion(opts = {}) {
     }
     return {
       alCerrarse(f) { alCerrarse = f; }, set enSala(v) { enSala = v; },
+      /* ¿Falta que el servidor confirme lo último? Con esto el juego no dice «guardado» antes de tiempo */
+      avancePendiente() { if (sync && !this._pidio) { this._pidio = true; sync.marcar(true); } return !!sync && sync.pendiente(); },
       /* Sala cerrada a media partida: la nota que registre el docente aparece sola en el aviso */
       async esperarNota() {
         detenida = true; const aviso = () => document.querySelector('.sala-cerrada p'); if (PRACTICA && aviso()) { aviso().textContent = 'Tu docente terminó la partida adicional. Tu nota de este tema ya estaba guardada y no cambia.'; return; }

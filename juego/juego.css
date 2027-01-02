@@ -117,3 +117,18 @@
 #cvBajar.largo { font-size: 10px !important; letter-spacing: -.4px; padding: 0; }
 /* En celular el aviso ocupa un momento el sitio del panel de monedas: los carteles con los precios quedan siempre a la vista */
 @media (max-height: 480px) { body:has(#cvFeria:not([hidden])) #cvAviso { top: 84px; bottom: auto; font-size: 12px; padding: 4px 10px; } .cv-aviso.show ~ .cv-feria { visibility: hidden; } }
+
+/* ── V2.7: comodidad y lectura ── */
+#cvFija { display: none; position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: left center; } .cine-fija #cvFija { display: block; } .cine-fija #cvCine { display: none; } @media (max-aspect-ratio: 1/1) { #cvFija { height: 61vw; bottom: auto; } }
+/* Movimiento reducido: el mismo ajuste del juego apaga también las animaciones de los letreros */
+.cv-calma *, .cv-calma *::before, .cv-calma *::after { animation: none !important; transition: none !important; } .cv-calma .cv-arsenal .util { box-shadow: 0 0 10px 3px #7dff9a; }
+/* Ningún texto por debajo de 12 px */
+.cv-tactil .cv-rombo button { font-size: 12.5px; } #cvBajar.largo { font-size: 12px !important; letter-spacing: -.5px; }
+@media (max-width: 900px), (max-height: 480px) { .cv-tribu div, .cv-tribus li, .cv-dato, .cv-tribu h3, #cvNombres div { font-size: 12.5px; } }
+@media (max-width: 720px) { .cv-tactil .cv-rombo button { font-size: 12px; letter-spacing: -.3px; } }
+.cv-op.ok b::after { content: ' ✔'; } .cv-op.bad b::after { content: ' ✘'; } .cv-op.ok b, .cv-op.bad b { width: auto !important; min-width: 44px; padding: 0 6px; display: inline-flex; gap: 4px; align-items: center; justify-content: center; white-space: nowrap; flex: none; }
+/* Guía con fotos del juego */
+.cv-guiaf { width: min(96vw, 900px); } .cv-pasos { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 10px 0 14px; } .cv-paso { border: 2px solid #e3d5bb; border-radius: 12px; overflow: hidden; background: #fff; } .cv-paso img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #e9dcc0; } .cv-paso b { display: block; padding: 8px 10px 0; } .cv-paso p { margin: 2px 10px 10px; font-size: 14px; line-height: 1.35; }
+.cv-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 10px 0; } .cv-dos p { margin: 0; padding: 10px 12px; border-radius: 12px; line-height: 1.4; background: #e7f4ea; border: 2px solid #1f6a37; } .cv-dos p + p { background: #fff1cf; border-color: #a86b12; } .cv-guiaf h3 { margin: 14px 0 4px; } .cv-guiaf summary { cursor: pointer; font-weight: 800; padding: 8px 0; } .cv-guiaf { padding-bottom: 0 !important; } .cv-guiaf .ev-row { position: sticky; bottom: 0; background: #fff; margin: 0; padding: 10px 0 14px; }
+.cv-grande .cv-paso p, .cv-grande .cv-dos p, .cv-grande .cv-teclas { font-size: 17px; } .cv-grande .cv-puerta, .cv-grande .cv-feria { font-size: 17px; }
+@media (max-width: 720px) { .cv-tactil .cv-rombo button { padding-left: 0; padding-right: 0; letter-spacing: -.7px; } #cvZona { font-size: 12px; } }
