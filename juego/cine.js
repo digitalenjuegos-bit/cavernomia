@@ -1,5 +1,5 @@
 /* Tráiler de la portada: videos hechos con tomas del propio juego (ver trailer/). Un corte de 16 s se repite mudo detrás del formulario; el completo
-   (48 s, con sonido) solo se descarga si alguien toca «VER TRÁILER». Si no carga, si el equipo ahorra datos o con «sin sacudidas», queda la escena 3D de siempre (portada.js). No toca notas ni red. */
+   (55 s, con sonido) solo se descarga si alguien toca «VER TRÁILER». Si no carga, si el equipo ahorra datos o con «sin sacudidas», queda la escena 3D de siempre (portada.js). No toca notas ni red. */
 const GOLPE = 12.85;   /* segundo del corte en que cae el último jefe: el título de la página golpea con la explosión */
 export function crearCine({ logo, movimiento, mudo }) {
   const v = document.createElement('video'), ver = document.getElementById('cvVer'), cerrar = document.getElementById('cvCineCerrar'), corte = new AbortController(), cuerpo = document.body.classList;
